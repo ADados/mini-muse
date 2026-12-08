@@ -2130,7 +2130,8 @@ static void message_done(int i, const char *final_text)
         ESP_LOGI(TAG, "message %s done (%u chars)", m.id, (unsigned)n);
         return;
     }
-    if (m.len && m.tts == TTS_NONE) {
+    /* A voice reply can carry no text at all; its speech is still there to fetch. */
+    if ((m.len || s_turn.voice) && m.tts == TTS_NONE) {
         m.tts = TTS_QUEUED;
     }
     ESP_LOGI(TAG, "message %s done (%u chars)", m.id, (unsigned)m.len);
