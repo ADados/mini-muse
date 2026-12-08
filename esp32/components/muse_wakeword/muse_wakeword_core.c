@@ -80,11 +80,12 @@ static void go_idle(muse_wakeword_core_t *core)
 {
     core->state = MUSE_WW_IDLE;
     core->armed_chunks = 0;
+    core->speech_run = 0;
     core->capture_chunks = 0;
     core->silence_chunks = 0;
 }
 
-bool muse_wakeword_core_follow_up(muse_wakeword_core_t *core, uint32_t window_chunks)
+bool muse_wakeword_core_follow_up(muse_wakeword_core_t *core, uint32_t window_chunks, uint32_t min_speech_chunks)
 {
     if (!core || core->state != MUSE_WW_IDLE) {
         return false;
@@ -92,6 +93,8 @@ bool muse_wakeword_core_follow_up(muse_wakeword_core_t *core, uint32_t window_ch
     core->state = MUSE_WW_ARMED;
     core->armed_chunks = 0;
     core->armed_limit_chunks = window_chunks ? window_chunks : 1;
+    core->armed_min_speech = min_speech_chunks ? min_speech_chunks : 1;
+    core->speech_run = 0;
     return true;
 }
 
@@ -216,6 +219,8 @@ uint32_t muse_wakeword_core_tick(muse_wakeword_core_t *core, const muse_wakeword
             core->state = MUSE_WW_ARMED;
             core->armed_chunks = 0;
             core->armed_limit_chunks = core->cfg.start_timeout_chunks;
+            core->armed_min_speech = 1;
+            core->speech_run = 0;
             core->stats.wakes++;
         }
         return MUSE_WW_ACTION_NONE;
@@ -224,7 +229,8 @@ uint32_t muse_wakeword_core_tick(muse_wakeword_core_t *core, const muse_wakeword
         /* Only now, with speech actually present, may a turn open:
          * before this point nothing has been posted, so the
          * T_start cancel below uploads nothing. */
-        if (speech_now(core, in)) {
+        core->speech_run = speech_now(core, in) ? core->speech_run + 1 : 0;
+        if (core->speech_run >= core->armed_min_speech) {
             core->state = MUSE_WW_CAPTURING;
             core->capture_chunks = 0;
             core->silence_chunks = 0;

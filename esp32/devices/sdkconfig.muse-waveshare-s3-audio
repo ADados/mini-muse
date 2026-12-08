@@ -54,6 +54,10 @@ CONFIG_MUSE_WAKEWORD_START_TIMEOUT_MS=4000
 # After each reply, keep listening 5 s for a follow-up question, no wake word.
 CONFIG_MUSE_WAKEWORD_FOLLOW_UP=y
 CONFIG_MUSE_WAKEWORD_FOLLOW_UP_MS=5000
+# On the board, echo of the reply opened follow-up turns 0.1-0.3 s after
+# the window did: wait 0.8 s, and need 0.2 s of speech in a row.
+CONFIG_MUSE_WAKEWORD_FOLLOW_UP_DELAY_MS=800
+CONFIG_MUSE_WAKEWORD_FOLLOW_UP_MIN_SPEECH_MS=200
 
 # Uncomment to see the UI on the computer over the USB cable
 # (tools/muse/mirror.py):

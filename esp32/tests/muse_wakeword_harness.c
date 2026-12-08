@@ -42,7 +42,7 @@
 
 static int core_main(int argc, char **argv)
 {
-    if (argc != 6 && argc != 7) {
+    if (argc < 6 || argc > 8) {
         return 2;
     }
     muse_wakeword_config_t cfg = {
@@ -52,7 +52,9 @@ static int core_main(int argc, char **argv)
         .energy_endpointing = argv[5][0] == '1',
     };
     /* The follow-up window, in chunks: argv[6], or the wake's T_start. */
-    uint32_t follow = argc == 7 ? (uint32_t)strtoul(argv[6], NULL, 10) : cfg.start_timeout_chunks;
+    uint32_t follow = argc >= 7 ? (uint32_t)strtoul(argv[6], NULL, 10) : cfg.start_timeout_chunks;
+    /* Speech chunks in a row that open a follow-up turn: argv[7], or 1. */
+    uint32_t min_speech = argc == 8 ? (uint32_t)strtoul(argv[7], NULL, 10) : 1;
     muse_wakeword_core_t core;
     muse_wakeword_core_init(&core, &cfg);
 
@@ -86,7 +88,7 @@ static int core_main(int argc, char **argv)
             pcm[j] = amp;
         }
         if (ticks[i][0] == 'F') {   /* a reply finished: the follow-up window opens */
-            muse_wakeword_core_follow_up(&core, follow);
+            muse_wakeword_core_follow_up(&core, follow, min_speech);
             printf("%d 0\n", (int)muse_wakeword_core_state(&core));
             continue;
         }

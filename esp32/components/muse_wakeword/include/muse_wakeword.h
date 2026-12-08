@@ -96,6 +96,8 @@ typedef struct {
     muse_ww_state_t state;
     uint32_t armed_chunks;
     uint32_t armed_limit_chunks;   /* this arming's T_start: the wake's, or a follow-up window */
+    uint32_t armed_min_speech;     /* speech chunks in a row that open this arming's turn (1: any) */
+    uint32_t speech_run;           /* speech chunks in a row so far while ARMED */
     uint32_t capture_chunks;
     uint32_t silence_chunks;
     muse_wakeword_stats_t stats;
@@ -110,9 +112,10 @@ uint32_t muse_wakeword_core_tick(muse_wakeword_core_t *core, const muse_wakeword
 void muse_wakeword_core_abort(muse_wakeword_core_t *core);
 /* Follow-up: after Muse's reply has finished playing, arm as a wake would
  * (no wake counted) for window_chunks, so speech starting in that window
- * becomes the next turn without the wake word. Only from IDLE; returns
- * whether it armed. */
-bool muse_wakeword_core_follow_up(muse_wakeword_core_t *core, uint32_t window_chunks);
+ * becomes the next turn without the wake word. The turn opens only after
+ * min_speech_chunks of speech in a row (0 or 1: the first), so a blip of
+ * echo or a click doesn't. Only from IDLE; returns whether it armed. */
+bool muse_wakeword_core_follow_up(muse_wakeword_core_t *core, uint32_t window_chunks, uint32_t min_speech_chunks);
 muse_ww_state_t muse_wakeword_core_state(const muse_wakeword_core_t *core);
 muse_wakeword_stats_t muse_wakeword_core_stats(const muse_wakeword_core_t *core);
 

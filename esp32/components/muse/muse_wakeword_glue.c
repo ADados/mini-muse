@@ -114,9 +114,11 @@ static int64_t s_armed_limit_us = (int64_t)CONFIG_MUSE_WAKEWORD_START_TIMEOUT_MS
 #if CONFIG_MUSE_WAKEWORD_FOLLOW_UP
 #define FOLLOW_UP_MS CONFIG_MUSE_WAKEWORD_FOLLOW_UP_MS
 #define FOLLOW_UP_DELAY_MS CONFIG_MUSE_WAKEWORD_FOLLOW_UP_DELAY_MS
+#define FOLLOW_UP_MIN_SPEECH_MS CONFIG_MUSE_WAKEWORD_FOLLOW_UP_MIN_SPEECH_MS
 #else
 #define FOLLOW_UP_MS 0
 #define FOLLOW_UP_DELAY_MS 0
+#define FOLLOW_UP_MIN_SPEECH_MS 0
 #endif
 static int64_t s_follow_at_us;   /* when to open the window; 0: none due */
 static bool s_follow_armed;      /* the core is ARMED for a follow-up, not a wake */
@@ -359,7 +361,8 @@ static void follow_up_due(void)
     }
     s_follow_at_us = 0;
     if (!s_applied_enabled || s_applied_playback || s_applied_ptt_turn ||
-        !muse_wakeword_core_follow_up(&s_core, muse_wakeword_ms_to_chunks(FOLLOW_UP_MS))) {
+        !muse_wakeword_core_follow_up(&s_core, muse_wakeword_ms_to_chunks(FOLLOW_UP_MS),
+                                      muse_wakeword_ms_to_chunks(FOLLOW_UP_MIN_SPEECH_MS))) {
         return;
     }
     muse_ww_ring_clear(&s_pre);   /* no reply tail as pre-roll */

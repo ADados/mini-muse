@@ -46,7 +46,7 @@ NONE, WAKE, SPEECH_START, SPEECH_END = 0, 1, 2, 3
 EV = {'.': NONE, 'W': WAKE, 's': SPEECH_START, 'e': SPEECH_END}
 
 
-def model(ticks, start, end, cap, energy, follow=None):
+def model(ticks, start, end, cap, energy, follow=None, min_speech=1):
     """State machine restated: wake arms only; speech opens the turn (POST_DOWN);
     T_start cancels with nothing posted; trailing silence or the hard cap
     posts up; playback discards wakes; a real press cancels arming and
@@ -55,6 +55,7 @@ def model(ticks, start, end, cap, energy, follow=None):
     follow = start if follow is None else max(1, follow)
     state, armed, capture, silence = IDLE, 0, 0, 0
     limit = start   # this arming's T_start: the wake's, or the follow-up window
+    need, run = 1, 0   # speech chunks in a row that open this arming's turn
     stats = [0, 0, 0, 0, 0]   # wakes, cancels, submits, conversions, suppressed
     trace = []
     for ev_ch, voiced, down, up, playback, enabled in ticks:
@@ -63,6 +64,7 @@ def model(ticks, start, end, cap, energy, follow=None):
             # the follow-up window, without counting a wake.
             if state == IDLE:
                 state, armed, limit = ARMED, 0, follow
+                need, run = max(1, min_speech), 0
             trace.append((state, 0))
             continue
         if ev_ch == 'A':
@@ -126,9 +128,11 @@ def model(ticks, start, end, cap, energy, follow=None):
         if state == IDLE:
             if ev == WAKE:
                 state, armed, limit = ARMED, 0, start
+                need, run = 1, 0
                 stats[0] += 1
         elif state == ARMED:
-            if ev == SPEECH_START or (energy and voiced):
+            run = run + 1 if ev == SPEECH_START or (energy and voiced) else 0
+            if run >= need:
                 state, capture, silence, act = CAPTURING, 0, 0, POST_DOWN
             else:
                 armed += 1
@@ -169,20 +173,23 @@ class WakeWordCore(unittest.TestCase):
         if result.returncode:
             raise AssertionError(result.stdout + result.stderr)
 
-    def run_core(self, ticks, energy=1, start=None, end=None, cap=None, follow=None):
+    def run_core(self, ticks, energy=1, start=None, end=None, cap=None, follow=None, min_speech=None):
         start = self.START if start is None else start
         end = self.END if end is None else end
         cap = self.CAP if cap is None else cap
         data = ''.join(f'{e}{v}{d}{u}{p}{n}\n' for e, v, d, u, p, n in ticks)
         ran = run_child([str(self.binary), 'core', str(start), str(end),
-                              str(cap), str(energy)] + ([str(follow)] if follow is not None else []),
+                              str(cap), str(energy)]
+                        + ([str(follow if follow is not None else start)] if follow is not None or min_speech is not None else [])
+                        + ([str(min_speech)] if min_speech is not None else []),
                         input=data.encode(), capture_output=True, env=ENV)
         self.assertEqual(ran.returncode, 0, ran.stderr.decode(errors='replace'))
         self.assertEqual(ran.stderr, b'')
         lines = ran.stdout.decode().splitlines()
         trace = [tuple(map(int, line.split())) for line in lines[:-1]]
         stats = list(map(int, lines[-1].split()[1:]))
-        want_trace, want_stats = model(ticks, start, end, cap, energy, follow)
+        want_trace, want_stats = model(ticks, start, end, cap, energy, follow,
+                                       1 if min_speech is None else min_speech)
         self.assertEqual(trace, want_trace)
         self.assertEqual(stats, want_stats)
         return trace
@@ -215,6 +222,24 @@ class WakeWordCore(unittest.TestCase):
         ticks += [tick('F'), tick(), tick(playback=1), tick(voiced=1)]
         trace = self.run_core(ticks, follow=8)
         self.assertEqual([a for _, a in trace if a], [POST_DOWN, POST_UP | SUBMITTED, CANCELLED])
+
+    def test_follow_up_needs_speech_in_a_row(self):
+        # Blips of echo shorter than the run open nothing; a long enough
+        # run does, on its last chunk; the window still times out from
+        # its opening.
+        ticks = [tick('F'), tick(voiced=1), tick(), tick(voiced=1), tick(voiced=1), tick(),
+                 tick(voiced=1), tick(voiced=1), tick(voiced=1)] + [tick()] * self.END
+        trace = self.run_core(ticks, follow=20, min_speech=3)
+        self.assertEqual([a for _, a in trace if a], [POST_DOWN, POST_UP | SUBMITTED])
+        self.assertEqual([i for i, (_, a) in enumerate(trace) if a & POST_DOWN], [8])
+        blips = [tick('F')] + [tick(voiced=1), tick(voiced=1), tick()] * 4
+        trace = self.run_core(blips, follow=8, min_speech=3)
+        self.assertEqual([a for _, a in trace if a], [CANCELLED])
+
+    def test_a_wake_still_opens_on_the_first_speech_chunk(self):
+        # The run applies to follow-ups only: a wake's speech opens at once.
+        trace = self.run_core([tick('W'), tick(voiced=1)] + [tick()] * self.END, min_speech=5)
+        self.assertEqual([a for _, a in trace if a], [POST_DOWN, POST_UP | SUBMITTED])
 
     def test_wake_then_speech_events_open_and_close(self):
         trace = self.run_core([tick('W'), tick('s'), tick(), tick('e'), tick()], energy=0)

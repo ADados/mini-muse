@@ -149,6 +149,16 @@ menu "Muse wake word"
         help
             Lets the speaker's own tail die away so it can't start a turn.
 
+    config MUSE_WAKEWORD_FOLLOW_UP_MIN_SPEECH_MS
+        int "Speech in a row that starts a follow-up turn (ms)"
+        default 0
+        range 0 1000
+        depends on MUSE_WAKEWORD_FOLLOW_UP
+        help
+            0 starts the turn on the first chunk of speech. A board in an
+            echoey or noisy room sets about 200 so a blip of echo or a click
+            doesn't open one; the pre-roll keeps the start of the words.
+
     config MUSE_WAKEWORD_MAX_CAPTURE_MS
         int "Longest hands-free turn (ms)"
         default 15000
