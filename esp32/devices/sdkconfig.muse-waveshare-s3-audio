@@ -45,6 +45,13 @@ CONFIG_ESP_WIFI_STATIC_TX_BUFFER_NUM=8
 # No screen to sleep: the board stays awake at full speed (no PM, no light
 # sleep), which also keeps the wake word's microphone running.
 
+# Wake word builds (MUSE_WAKEWORD=1): this board's mics are quiet (speech at
+# 30 dB gain comes in near -44 dBFS, the room near -72), so speech after
+# "Hey Muse" counts from 128 RMS (about -48 dBFS) instead of 512, and a
+# pause of up to 4 s after the wake word is allowed.
+CONFIG_MUSE_WAKEWORD_SPEECH_RMS=128
+CONFIG_MUSE_WAKEWORD_START_TIMEOUT_MS=4000
+
 # Uncomment to see the UI on the computer over the USB cable
 # (tools/muse/mirror.py):
 # CONFIG_MUSE_MIRROR=y

@@ -405,7 +405,7 @@ static muse_wakeword_input_t next_input(const int16_t *pcm)
      * physical turn both mean "discard wakes". Runner listening and
      * suppression were applied with the transitions above. */
     muse_wakeword_input_t in = {
-        .voiced = muse_wakeword_energy_voiced(pcm, MUSE_AUDIO_CHUNK, MUSE_WAKEWORD_ENERGY_RMS_DEFAULT),
+        .voiced = muse_wakeword_energy_voiced(pcm, MUSE_AUDIO_CHUNK, CONFIG_MUSE_WAKEWORD_SPEECH_RMS),
         /* Read and clear at once: a press noted in between must not be lost. */
         .ptt_down = atomic_exchange(&s_pending_down, false),
         .ptt_up = atomic_exchange(&s_pending_up, false),

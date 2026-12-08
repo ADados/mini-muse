@@ -115,6 +115,16 @@ menu "Muse wake word"
         range 100 5000
         depends on MUSE_WAKEWORD_ENABLE
 
+    config MUSE_WAKEWORD_SPEECH_RMS
+        int "Speech level that counts as talking after a wake (RMS)"
+        default 512
+        range 32 4096
+        depends on MUSE_WAKEWORD_ENABLE
+        help
+            The energy check that decides speech followed the wake word and
+            when it ended. 512 is about -36 dBFS. A board with quiet
+            microphones sets it lower in its own overlay.
+
     config MUSE_WAKEWORD_MAX_CAPTURE_MS
         int "Longest hands-free turn (ms)"
         default 15000
