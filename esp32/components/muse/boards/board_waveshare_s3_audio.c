@@ -188,7 +188,7 @@ static esp_err_t init(void)
 
     const led_strip_config_t strip = {
         .strip_gpio_num = LED_GPIO, .max_leds = LED_COUNT, .led_model = LED_MODEL_WS2812,
-        .color_component_format = LED_STRIP_COLOR_COMPONENT_FMT_GRB,
+        .color_component_format = LED_STRIP_COLOR_COMPONENT_FMT_RGB,   /* this ring shows GRB idle-green as red */
     };
     const led_strip_rmt_config_t rmt = { .clk_src = RMT_CLK_SRC_DEFAULT, .resolution_hz = 10000000 };
     ESP_RETURN_ON_ERROR(led_strip_new_rmt_device(&strip, &rmt, &s_leds), TAG, "LED ring");
