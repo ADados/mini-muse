@@ -47,6 +47,8 @@ class ChatSession(unittest.TestCase):
         kinds = source[kinds:source.index('\n', kinds) + 1]
         tts = source.index('static void start_tts(void)')
         start_tts = source[tts:source.index('\n}\n', tts) + 3]
+        silently = source.index('static void show_silently(int i)')
+        silently = source[silently:source.index('\n}\n', silently) + 3]
         code = r'''
 #include <atomic>
 #include <cassert>
@@ -80,7 +82,7 @@ static char last_caption[EV_TEXT];
 static int done_events;
 static int64_t clock_us = 12345;
 static char done_text[EV_TEXT], console_type[32], console_fields[128];
-enum mark_t { M_TEXT, M_DONE, M_SENT };
+enum mark_t { M_TEXT, M_DONE, M_SENT, M_TTS };
 static void mark(mark_t) {}
 static int64_t now_us() { return clock_us; }
 static void emit(muse_hatch_ev_t type, const char *text) {
@@ -141,7 +143,11 @@ static bool send_body(int64_t, const uint8_t *, size_t, bool) { return true; }
 const char *muse_chat_node_id(void) { return "gadget-0a1b2c"; }
 static void disconnect(const char *) {}
 static bool send_reset(int64_t) { return true; }
-''' + done + reset + handlers + start_tts + check + chat + r'''
+/* Voice replies' speech (GET /api/voice/tts-stream): asked for, never answered here. */
+static int tts_asks;
+static bool open_tts(int) { tts_asks++; return false; }
+void mp3dec_init(mp3dec_t *) {}
+''' + done + reset + handlers + silently + start_tts + check + chat + r'''
 static void begin(bool typed = false) {
     clock_us = 12345;
     assert(turn_start(s_turn.gen + 1, typed));
@@ -262,6 +268,21 @@ static void paced_to_the_kept_text() {
     start_tts();
     assert(s_turn.msgs[0].pcm_frames == (uint32_t)(11 * MIC_RATE / TEXT_CHARS_PER_S));
     s_turn.texts = nullptr;
+}
+static void empty_voice_reply_is_spoken() {
+    /* A voice reply can finish with no text: its speech is still asked for. */
+    for (bool voice : {true, false}) {
+        begin();
+        s_turn.voice = voice;
+        tts_asks = 0;
+        event("delta.message_start", "spoken", "note");
+        event("delta.message_done", "spoken");
+        assert(s_turn.nmsgs == 1 && s_turn.msgs[0].len == 0);
+        assert(s_turn.msgs[0].tts == (voice ? TTS_QUEUED : TTS_NONE));
+        start_tts();
+        assert(tts_asks == (voice ? 1 : 0));
+    }
+    s_turn.voice = false;
 }
 static void capped_voice(bool partial) {
     begin();
@@ -828,6 +849,7 @@ int main(int argc, char **argv) {
     case 3: cut_inside_a_character(); break;
     case 4: character_split_across_pieces(); break;
     case 5: paced_to_the_kept_text(); break;
+    case 60: empty_voice_reply_is_spoken(); break;
     case 6: capped_voice(false); break;
     case 7: capped_voice(true); break;
     case 8: completed_voice(); break;
@@ -1024,6 +1046,9 @@ int main(int argc, char **argv) {
 
     def test_long_reply_is_paced_to_the_text_kept(self):
         self.run_case(5)
+
+    def test_empty_voice_reply_still_asks_for_speech(self):
+        self.run_case(60)
 
     def test_busy_voice_without_messages_fails_at_cap(self):
         self.run_case(6)
