@@ -86,7 +86,7 @@ static const char *TAG = "board";
 static i2c_master_bus_handle_t s_i2c;
 static i2c_master_dev_handle_t s_tca;
 static SemaphoreHandle_t s_tca_lock;
-static uint8_t s_out1 = 0xff & ~TCA_AMP_BIT;   /* amp off until the codecs open */
+static uint8_t s_out1 = 0xff;   /* amp on from init and kept on (as Waveshare's own configs do) */
 static muse_gpio_button_t s_boot;
 static led_strip_handle_t s_leds;
 static SemaphoreHandle_t s_lv_lock;
@@ -169,9 +169,18 @@ static esp_err_t init(void)
     };
     ESP_RETURN_ON_ERROR(i2c_master_bus_add_device(s_i2c, &tca_cfg, &s_tca), TAG, "tca9555");
     /* Port 0 stays as it powers up (all inputs). Port 1: the amp enable is an
-     * output, driven low first; the rest are inputs (the keys among them). */
+     * output, driven high and left on; the rest are inputs (the keys among them). */
     ESP_RETURN_ON_ERROR(tca_write(TCA_OUT1, s_out1), TAG, "tca outputs");
     ESP_RETURN_ON_ERROR(tca_write(TCA_CFG1, (uint8_t)~TCA_AMP_BIT), TAG, "tca config");
+    uint8_t out1 = 0, cfg1 = 0;
+    esp_err_t rb = tca_read(TCA_OUT1, &out1);
+    if (rb == ESP_OK) rb = tca_read(TCA_CFG1, &cfg1);
+    if (rb != ESP_OK) {
+        ESP_LOGE(TAG, "TCA9555 read-back failed: %s", esp_err_to_name(rb));
+    } else {
+        ESP_LOGI(TAG, "TCA9555 port 1: out 0x%02x cfg 0x%02x; amp %s", out1, cfg1,
+                 (out1 & TCA_AMP_BIT) && !(cfg1 & TCA_AMP_BIT) ? "on" : "NOT on");
+    }
 
     ESP_RETURN_ON_ERROR(muse_gpio_button_init(&s_boot, GPIO_NUM_0), TAG, "boot button");
     /* BOOT is held at flashing time; don't count a held button as a press. */
@@ -258,12 +267,18 @@ static void set_brightness(int pct)
 
 /* ---- Audio ---- */
 
-/* The amp: on once the codecs are open, off before they rest. */
+/* The amp stays on (set in init): switching it with the codecs left replies
+ * silent on the first board tested. Only make sure it is still on. */
 static void audio_power(bool on)
 {
-    uint8_t out = on ? (s_out1 | TCA_AMP_BIT) : (s_out1 & ~TCA_AMP_BIT);
-    if (out != s_out1 && tca_write(TCA_OUT1, out) == ESP_OK) {
-        s_out1 = out;
+    if (!on || (s_out1 & TCA_AMP_BIT)) {
+        return;
+    }
+    esp_err_t err = tca_write(TCA_OUT1, s_out1 | TCA_AMP_BIT);
+    if (err == ESP_OK) {
+        s_out1 |= TCA_AMP_BIT;
+    } else {
+        ESP_LOGE(TAG, "amp on: TCA9555 write failed: %s", esp_err_to_name(err));
     }
 }
 
