@@ -42,7 +42,7 @@
 
 static int core_main(int argc, char **argv)
 {
-    if (argc != 6) {
+    if (argc != 6 && argc != 7) {
         return 2;
     }
     muse_wakeword_config_t cfg = {
@@ -51,6 +51,8 @@ static int core_main(int argc, char **argv)
         .max_capture_chunks = (uint32_t)strtoul(argv[4], NULL, 10),
         .energy_endpointing = argv[5][0] == '1',
     };
+    /* The follow-up window, in chunks: argv[6], or the wake's T_start. */
+    uint32_t follow = argc == 7 ? (uint32_t)strtoul(argv[6], NULL, 10) : cfg.start_timeout_chunks;
     muse_wakeword_core_t core;
     muse_wakeword_core_init(&core, &cfg);
 
@@ -82,6 +84,11 @@ static int core_main(int argc, char **argv)
         int16_t amp = voiced_flag ? 4000 : 0;
         for (size_t j = 0; j < CHUNK; j++) {
             pcm[j] = amp;
+        }
+        if (ticks[i][0] == 'F') {   /* a reply finished: the follow-up window opens */
+            muse_wakeword_core_follow_up(&core, follow);
+            printf("%d 0\n", (int)muse_wakeword_core_state(&core));
+            continue;
         }
         if (ticks[i][0] == 'A') {   /* the glue could not post the press */
             muse_wakeword_core_abort(&core);

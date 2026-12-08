@@ -95,6 +95,7 @@ typedef struct {
     muse_wakeword_config_t cfg;
     muse_ww_state_t state;
     uint32_t armed_chunks;
+    uint32_t armed_limit_chunks;   /* this arming's T_start: the wake's, or a follow-up window */
     uint32_t capture_chunks;
     uint32_t silence_chunks;
     muse_wakeword_stats_t stats;
@@ -107,6 +108,11 @@ uint32_t muse_wakeword_core_tick(muse_wakeword_core_t *core, const muse_wakeword
 /* The turn a POST_PTT_DOWN asked for could not be opened (the input queue
  * was full): back to idle, counted as a cancel, with nothing left to post. */
 void muse_wakeword_core_abort(muse_wakeword_core_t *core);
+/* Follow-up: after Muse's reply has finished playing, arm as a wake would
+ * (no wake counted) for window_chunks, so speech starting in that window
+ * becomes the next turn without the wake word. Only from IDLE; returns
+ * whether it armed. */
+bool muse_wakeword_core_follow_up(muse_wakeword_core_t *core, uint32_t window_chunks);
 muse_ww_state_t muse_wakeword_core_state(const muse_wakeword_core_t *core);
 muse_wakeword_stats_t muse_wakeword_core_stats(const muse_wakeword_core_t *core);
 

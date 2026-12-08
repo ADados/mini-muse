@@ -125,6 +125,30 @@ menu "Muse wake word"
             when it ended. 512 is about -36 dBFS. A board with quiet
             microphones sets it lower in its own overlay.
 
+    config MUSE_WAKEWORD_FOLLOW_UP
+        bool "Listen for a follow-up after each reply"
+        default n
+        depends on MUSE_WAKEWORD_ENABLE
+        help
+            Once Muse's spoken reply has finished, listen again for a short
+            window without the wake word: speech that starts in it becomes
+            the next turn, so a conversation needs the wake word only once.
+            Only while wake word listening is on.
+
+    config MUSE_WAKEWORD_FOLLOW_UP_MS
+        int "Follow-up window (ms)"
+        default 5000
+        range 1000 10000
+        depends on MUSE_WAKEWORD_FOLLOW_UP
+
+    config MUSE_WAKEWORD_FOLLOW_UP_DELAY_MS
+        int "Wait after the reply ends before the window opens (ms)"
+        default 300
+        range 0 2000
+        depends on MUSE_WAKEWORD_FOLLOW_UP
+        help
+            Lets the speaker's own tail die away so it can't start a turn.
+
     config MUSE_WAKEWORD_MAX_CAPTURE_MS
         int "Longest hands-free turn (ms)"
         default 15000

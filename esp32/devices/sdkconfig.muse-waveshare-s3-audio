@@ -51,6 +51,9 @@ CONFIG_ESP_WIFI_STATIC_TX_BUFFER_NUM=8
 # pause of up to 4 s after the wake word is allowed.
 CONFIG_MUSE_WAKEWORD_SPEECH_RMS=128
 CONFIG_MUSE_WAKEWORD_START_TIMEOUT_MS=4000
+# After each reply, keep listening 5 s for a follow-up question, no wake word.
+CONFIG_MUSE_WAKEWORD_FOLLOW_UP=y
+CONFIG_MUSE_WAKEWORD_FOLLOW_UP_MS=5000
 
 # Uncomment to see the UI on the computer over the USB cable
 # (tools/muse/mirror.py):

@@ -46,16 +46,25 @@ NONE, WAKE, SPEECH_START, SPEECH_END = 0, 1, 2, 3
 EV = {'.': NONE, 'W': WAKE, 's': SPEECH_START, 'e': SPEECH_END}
 
 
-def model(ticks, start, end, cap, energy):
+def model(ticks, start, end, cap, energy, follow=None):
     """State machine restated: wake arms only; speech opens the turn (POST_DOWN);
     T_start cancels with nothing posted; trailing silence or the hard cap
     posts up; playback discards wakes; a real press cancels arming and
     converts a capture, whose own release then ends it."""
     start, end, cap = max(1, start), max(1, end), max(1, cap)   # init clamp
+    follow = start if follow is None else max(1, follow)
     state, armed, capture, silence = IDLE, 0, 0, 0
+    limit = start   # this arming's T_start: the wake's, or the follow-up window
     stats = [0, 0, 0, 0, 0]   # wakes, cancels, submits, conversions, suppressed
     trace = []
     for ev_ch, voiced, down, up, playback, enabled in ticks:
+        if ev_ch == 'F':
+            # A reply finished: from idle only, arm as a wake would, for
+            # the follow-up window, without counting a wake.
+            if state == IDLE:
+                state, armed, limit = ARMED, 0, follow
+            trace.append((state, 0))
+            continue
         if ev_ch == 'A':
             # The glue could not post the press: back to idle, a cancel.
             if state != IDLE:
@@ -116,14 +125,14 @@ def model(ticks, start, end, cap, energy):
             continue
         if state == IDLE:
             if ev == WAKE:
-                state, armed = ARMED, 0
+                state, armed, limit = ARMED, 0, start
                 stats[0] += 1
         elif state == ARMED:
             if ev == SPEECH_START or (energy and voiced):
                 state, capture, silence, act = CAPTURING, 0, 0, POST_DOWN
             else:
                 armed += 1
-                if armed >= start:
+                if armed >= limit:
                     state, act = IDLE, CANCELLED
                     stats[1] += 1
         elif state == CAPTURING:
@@ -160,20 +169,20 @@ class WakeWordCore(unittest.TestCase):
         if result.returncode:
             raise AssertionError(result.stdout + result.stderr)
 
-    def run_core(self, ticks, energy=1, start=None, end=None, cap=None):
+    def run_core(self, ticks, energy=1, start=None, end=None, cap=None, follow=None):
         start = self.START if start is None else start
         end = self.END if end is None else end
         cap = self.CAP if cap is None else cap
         data = ''.join(f'{e}{v}{d}{u}{p}{n}\n' for e, v, d, u, p, n in ticks)
         ran = run_child([str(self.binary), 'core', str(start), str(end),
-                              str(cap), str(energy)],
+                              str(cap), str(energy)] + ([str(follow)] if follow is not None else []),
                         input=data.encode(), capture_output=True, env=ENV)
         self.assertEqual(ran.returncode, 0, ran.stderr.decode(errors='replace'))
         self.assertEqual(ran.stderr, b'')
         lines = ran.stdout.decode().splitlines()
         trace = [tuple(map(int, line.split())) for line in lines[:-1]]
         stats = list(map(int, lines[-1].split()[1:]))
-        want_trace, want_stats = model(ticks, start, end, cap, energy)
+        want_trace, want_stats = model(ticks, start, end, cap, energy, follow)
         self.assertEqual(trace, want_trace)
         self.assertEqual(stats, want_stats)
         return trace
@@ -184,6 +193,28 @@ class WakeWordCore(unittest.TestCase):
         self.assertFalse(any(a & POST_DOWN for _, a in trace))
         self.assertFalse(any(a & POST_UP for _, a in trace))
         self.assertIn(CANCELLED, [a for _, a in trace])
+
+    def test_follow_up_speech_opens_the_next_turn_without_a_wake(self):
+        # Wake, a turn, the reply plays, then the window opens: speech in
+        # it is a new turn, and only the first wake counts as one.
+        ticks = ([tick('W'), tick(voiced=1)] + [tick()] * self.END + [tick(playback=1)] * 3 +
+                 [tick('F'), tick(), tick(voiced=1)] + [tick()] * self.END)
+        trace = self.run_core(ticks, follow=8)
+        self.assertEqual([a for _, a in trace if a],
+                         [POST_DOWN, POST_UP | SUBMITTED, POST_DOWN, POST_UP | SUBMITTED])
+
+    def test_follow_up_window_has_its_own_length_and_posts_nothing(self):
+        trace = self.run_core([tick('F')] + [tick()] * 9, follow=8)
+        self.assertEqual([a for _, a in trace if a], [CANCELLED])
+        self.assertEqual([i for i, (_, a) in enumerate(trace) if a], [8])
+        self.assertFalse(any(a & (POST_DOWN | POST_UP) for _, a in trace))
+
+    def test_follow_up_only_from_idle_and_playback_ends_it(self):
+        # Mid-capture the window can't open; a reply starting ends one.
+        ticks = [tick('W'), tick(voiced=1), tick('F'), tick(voiced=1)] + [tick()] * self.END
+        ticks += [tick('F'), tick(), tick(playback=1), tick(voiced=1)]
+        trace = self.run_core(ticks, follow=8)
+        self.assertEqual([a for _, a in trace if a], [POST_DOWN, POST_UP | SUBMITTED, CANCELLED])
 
     def test_wake_then_speech_events_open_and_close(self):
         trace = self.run_core([tick('W'), tick('s'), tick(), tick('e'), tick()], energy=0)

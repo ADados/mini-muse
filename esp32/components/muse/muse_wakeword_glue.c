@@ -107,6 +107,19 @@ static size_t s_seeded_frames;
 static bool s_up_owed;   /* wake task only: a synthetic release the full queue refused */
 static int64_t s_armed_us;   /* wake task only: when the waiting wake was heard */
 static volatile bool s_turn_end_req;   /* muse_voice ended the hands-free turn itself */
+static int64_t s_armed_limit_us = (int64_t)CONFIG_MUSE_WAKEWORD_START_TIMEOUT_MS * 1000;   /* wake task only */
+
+/* Follow-up listening: once a reply has finished playing, listen again
+ * for a while without the wake word (wake task only). */
+#if CONFIG_MUSE_WAKEWORD_FOLLOW_UP
+#define FOLLOW_UP_MS CONFIG_MUSE_WAKEWORD_FOLLOW_UP_MS
+#define FOLLOW_UP_DELAY_MS CONFIG_MUSE_WAKEWORD_FOLLOW_UP_DELAY_MS
+#else
+#define FOLLOW_UP_MS 0
+#define FOLLOW_UP_DELAY_MS 0
+#endif
+static int64_t s_follow_at_us;   /* when to open the window; 0: none due */
+static bool s_follow_armed;      /* the core is ARMED for a follow-up, not a wake */
 
 const char *muse_wakeword_runner_kind(void)
 {
@@ -259,6 +272,8 @@ static void tick(const muse_wakeword_input_t *in)
     if (before == MUSE_WW_IDLE && now == MUSE_WW_ARMED) {
         ESP_LOGI(TAG, "wake heard (runner=%s), listening for speech", muse_wakeword_runner_kind());
         s_armed_us = esp_timer_get_time();
+        s_armed_limit_us = (int64_t)CONFIG_MUSE_WAKEWORD_START_TIMEOUT_MS * 1000;
+        s_follow_at_us = 0;
         s_arm_gen = atomic_load(&s_disables);
         muse_state_set_asleep(false);   /* like a talk press: the prompt must be seen */
         muse_state_set_caption("HEY MUSE HEARD - SPEAK NOW");
@@ -316,11 +331,45 @@ static void tick(const muse_wakeword_input_t *in)
     if (act & MUSE_WW_ACTION_CANCELLED) {
         if (before == MUSE_WW_ARMED) {
             muse_state_set_caption("%s", "");   /* ours to clear; no churn beyond that */
-            ESP_LOGI(TAG, "wake ignored (no speech followed)");
+            ESP_LOGI(TAG, "%s", s_follow_armed ? "follow-up window closed (no speech)" : "wake ignored (no speech followed)");
         } else {
             ESP_LOGI(TAG, "hands-free note dropped (listening turned off)");
         }
     }
+}
+
+/* A follow-up window that ended without a turn gives the ring back. */
+static void follow_up_settle(void)
+{
+    if (!s_follow_armed || muse_wakeword_core_state(&s_core) == MUSE_WW_ARMED) {
+        return;
+    }
+    s_follow_armed = false;
+    if (muse_wakeword_core_state(&s_core) == MUSE_WW_IDLE && muse_state_mode(NULL) == MUSE_MODE_LISTENING) {
+        muse_state_set_mode(MUSE_MODE_IDLE);
+        muse_state_set_caption("%s", "");
+    }
+}
+
+/* Open the follow-up window once the reply's tail has drained. */
+static void follow_up_due(void)
+{
+    if (!s_follow_at_us || esp_timer_get_time() < s_follow_at_us) {
+        return;
+    }
+    s_follow_at_us = 0;
+    if (!s_applied_enabled || s_applied_playback || s_applied_ptt_turn ||
+        !muse_wakeword_core_follow_up(&s_core, muse_wakeword_ms_to_chunks(FOLLOW_UP_MS))) {
+        return;
+    }
+    muse_ww_ring_clear(&s_pre);   /* no reply tail as pre-roll */
+    s_armed_us = esp_timer_get_time();
+    s_armed_limit_us = (int64_t)FOLLOW_UP_MS * 1000;
+    s_arm_gen = atomic_load(&s_disables);
+    s_follow_armed = true;
+    muse_state_set_mode(MUSE_MODE_LISTENING);
+    muse_state_set_caption("LISTENING...");
+    ESP_LOGI(TAG, "follow-up: listening %d ms without the wake word", FOLLOW_UP_MS);
 }
 
 /* Wake task only: turn the published desire flags into transitions
@@ -372,10 +421,17 @@ static void apply_requests(void)
         if (!s_applied_playback) {
             ww_runner_reset(s_runner);   /* no stale model state across turns */
         }
+        /* A reply just finished: listen again after its tail drains. */
+        s_follow_at_us = (FOLLOW_UP_MS && !s_applied_playback)
+                             ? esp_timer_get_time() + (int64_t)FOLLOW_UP_DELAY_MS * 1000
+                             : 0;
     }
     if (s_ptt_turn != s_applied_ptt_turn) {
         bool turned_off = s_applied_ptt_turn && !s_ptt_turn;
         s_applied_ptt_turn = s_ptt_turn;
+        if (s_applied_ptt_turn) {
+            s_follow_at_us = 0;   /* the button has the next turn */
+        }
         ww_runner_set_suppressed(s_runner, s_applied_playback || s_applied_ptt_turn);
         if (turned_off) {
             muse_ww_ring_clear(&s_pre);
@@ -422,14 +478,16 @@ static void wake_task(void *arg)
     static muse_ww_chunk_t item;
     for (;;) {
         apply_requests();
+        follow_up_due();
         /* A waiting wake ends on the clock too, whether or not audio came
          * meanwhile (a stalled tap, a reply playing): end it and its pre-roll. */
         if (muse_wakeword_core_state(&s_core) == MUSE_WW_ARMED &&
-            esp_timer_get_time() - s_armed_us >= (int64_t)CONFIG_MUSE_WAKEWORD_START_TIMEOUT_MS * 1000 &&
+            esp_timer_get_time() - s_armed_us >= s_armed_limit_us &&
             muse_wakeword_core_gap(&s_core, &s_pre)) {
             muse_state_set_caption("%s", "");
-            ESP_LOGI(TAG, "wake ignored (no speech followed)");
+            ESP_LOGI(TAG, "%s", s_follow_armed ? "follow-up window closed (no speech)" : "wake ignored (no speech followed)");
         }
+        follow_up_settle();
         /* The timeout keeps requests applied while the tap is dry. */
         if (xStreamBufferReceive(s_tap, &item, ITEM_BYTES, pdMS_TO_TICKS(10)) != ITEM_BYTES) {
             /* Disabled mid-capture with the tap now dry: one silent
@@ -459,6 +517,7 @@ static void wake_task(void *arg)
         s_last_seq = item.seq;
         muse_wakeword_input_t in = next_input(item.pcm);
         tick(&in);
+        follow_up_settle();
         snapshot_status();
     }
 }

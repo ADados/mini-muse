@@ -84,6 +84,17 @@ static void go_idle(muse_wakeword_core_t *core)
     core->silence_chunks = 0;
 }
 
+bool muse_wakeword_core_follow_up(muse_wakeword_core_t *core, uint32_t window_chunks)
+{
+    if (!core || core->state != MUSE_WW_IDLE) {
+        return false;
+    }
+    core->state = MUSE_WW_ARMED;
+    core->armed_chunks = 0;
+    core->armed_limit_chunks = window_chunks ? window_chunks : 1;
+    return true;
+}
+
 void muse_wakeword_core_abort(muse_wakeword_core_t *core)
 {
     if (!core || core->state == MUSE_WW_IDLE) {
@@ -204,6 +215,7 @@ uint32_t muse_wakeword_core_tick(muse_wakeword_core_t *core, const muse_wakeword
         if (in->event == WW_EVENT_WAKE) {
             core->state = MUSE_WW_ARMED;
             core->armed_chunks = 0;
+            core->armed_limit_chunks = core->cfg.start_timeout_chunks;
             core->stats.wakes++;
         }
         return MUSE_WW_ACTION_NONE;
@@ -219,7 +231,7 @@ uint32_t muse_wakeword_core_tick(muse_wakeword_core_t *core, const muse_wakeword
             return MUSE_WW_ACTION_POST_PTT_DOWN;
         }
         core->armed_chunks++;
-        if (core->armed_chunks >= core->cfg.start_timeout_chunks) {
+        if (core->armed_chunks >= core->armed_limit_chunks) {
             go_idle(core);
             core->stats.cancels++;
             return MUSE_WW_ACTION_CANCELLED;
