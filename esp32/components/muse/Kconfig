@@ -315,6 +315,13 @@ menu "Muse"
                 tools/muse/mirror.py shows it and gives it touch, keys and
                 sound. Size and shape: Muse mirror menu (components/muse_mirror).
 
+        config MUSE_BOARD_WAVESHARE_S3_AUDIO
+            bool "Waveshare ESP32-S3-AUDIO-Board (AI smart speaker, no screen, ES8311+ES7210, LED ring)"
+            depends on IDF_TARGET_ESP32S3
+            help
+                No screen: the UI draws into PSRAM (CONFIG_MUSE_MIRROR shows
+                it over the cable) and status shows on the LED ring.
+
         config MUSE_BOARD_OPENGND_SKU01
             bool "OpenGND S1 (ESP32-S3-N16R8, 320x240 touch LCD, rotary crown, ES8311+ES7210)"
             depends on IDF_TARGET_ESP32S3
@@ -372,6 +379,7 @@ menu "Muse"
         default "waveshare_s3_rlcd42" if MUSE_BOARD_WAVESHARE_S3_RLCD42
         default "waveshare_s3_185b" if MUSE_BOARD_WAVESHARE_S3_185B
         default "waveshare_s3_185c" if MUSE_BOARD_WAVESHARE_S3_185C
+        default "waveshare_s3_audio" if MUSE_BOARD_WAVESHARE_S3_AUDIO
         default "waveshare_s3_143c" if MUSE_BOARD_WAVESHARE_S3_143C
         default "waveshare_s3_143" if MUSE_BOARD_WAVESHARE_S3_143
         default "waveshare_s3_146" if MUSE_BOARD_WAVESHARE_S3_146

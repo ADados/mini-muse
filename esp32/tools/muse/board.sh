@@ -55,6 +55,7 @@ case $board in
     rlcd42)  profile=waveshare-s3-rlcd42;  target=esp32s3 ;;
     185b)    profile=waveshare-s3-185b;    target=esp32s3 ;;
     185c)    profile=waveshare-s3-185c;    target=esp32s3 ;;
+    s3audio) profile=waveshare-s3-audio;   target=esp32s3 ;;
     143c)    profile=waveshare-s3-143c;    target=esp32s3 ;;
     143)     profile=waveshare-s3-143;     target=esp32s3 ;;
     lilygo175) profile=lilygo-s3-amoled-175; target=esp32s3 ;;
