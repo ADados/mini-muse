@@ -15,6 +15,7 @@
  */
 
 #include "esp_timer.h"
+#include "muse_side_chat.h"
 #include "muse_f2.h"
 #include "sdkconfig.h"
 #if CONFIG_MUSE_HEAP_WATCH
@@ -3121,6 +3122,20 @@ static bool console_command(char *line, bool whole)
         return true;
     }
 #endif
+    /* The gadget's own Muse side chat (muse_side_chat.h). */
+    if (!strcmp(line, "side_chat") || !strncmp(line, "side_chat=", 10)) {
+        const char *v = line[9] == '=' ? line + 10 : "";
+        if (!strcmp(v, "new")) {
+            muse_side_chat_new();
+        } else if (!strcmp(v, "on") || !strcmp(v, "off")) {
+            muse_side_chat_set_on(!strcmp(v, "on"));
+        }
+        char status[128];
+        muse_side_chat_status(status, sizeof(status));
+        printf("%s\n", status);
+        fflush(stdout);
+        return true;
+    }
 #if CONFIG_MUSE_WAKEWORD_ENABLE
     if (!strcmp(line, "wake") || !strcmp(line, "wake.on") || !strcmp(line, "wake.off")) {
         if (line[4] == '.') {

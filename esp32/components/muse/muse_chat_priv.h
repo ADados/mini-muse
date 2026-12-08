@@ -128,21 +128,69 @@ static inline size_t muse_chat_node_field(char *out, size_t cap, const char *nod
     "\"items\":[{\"type\":\"file\"," \
     "\"mime_type\":\"audio/wav\",\"filename\":\"voice_note.wav\",\"data_base64\":\""
 #define MUSE_HATCH_NOTE_TAIL "\"}]}"
-#define MUSE_NOTE_HEAD_MAX (1 + 16 + MUSE_CHAT_NODE_MAX + sizeof(MUSE_NOTE_FIELDS_VOICE))
+/* The longest side chat id a body carries (a UUID, muse_side_chat.h). */
+#define MUSE_CHAT_SIDE_MAX 36
+/* "session_id":"<id>", naming the gadget's own side chat (CONFIG_MUSE_SIDE_CHAT):
+ * only an id's own characters (hex digits and -) are kept. Writes nothing and
+ * returns 0 for no id, the main chat. */
+static inline size_t muse_chat_side_field(char *out, size_t cap, const char *side)
+{
+    static const char head[] = "\"session_id\":\"";
+    if (!side || !side[0] || cap < sizeof(head) - 1 + MUSE_CHAT_SIDE_MAX + 3) return 0;
+    size_t o = sizeof(head) - 1;
+    memcpy(out, head, o);
+    size_t k = 0;
+    for (const char *c = side; *c && k < MUSE_CHAT_SIDE_MAX; c++) {
+        char ch = *c;
+        if ((ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F') || (ch >= '0' && ch <= '9') || ch == '-') {
+            out[o++] = ch;
+            k++;
+        }
+    }
+    if (!k) return 0;
+    out[o++] = '"';
+    out[o++] = ',';
+    out[o] = '\0';
+    return o;
+}
 
-/* The note's head for node into out (cap >= MUSE_NOTE_HEAD_MAX), asking
- * for a spoken reply when voice is set; the length, 0 if it doesn't fit. */
-static inline size_t muse_note_head_for(char *out, size_t cap, const char *node, bool voice)
+/* The POST /chat/subscribe body: the side chat's events, or the main chat's. */
+static inline void muse_chat_subscribe_body(char *out, size_t cap, const char *side)
+{
+    char field[16 + MUSE_CHAT_SIDE_MAX + 4];
+    size_t n = muse_chat_side_field(field, sizeof(field), side);
+    if (n && cap >= n + 2) {
+        out[0] = '{';
+        memcpy(out + 1, field, n - 1);   /* without its trailing comma */
+        out[n] = '}';
+        out[n + 1] = '\0';
+    } else if (cap >= 3) {
+        memcpy(out, "{}", 3);
+    }
+}
+
+#define MUSE_NOTE_HEAD_MAX (1 + 16 + MUSE_CHAT_NODE_MAX + 16 + MUSE_CHAT_SIDE_MAX + 3 + sizeof(MUSE_NOTE_FIELDS_VOICE))
+
+/* The note's head for node into out (cap >= MUSE_NOTE_HEAD_MAX), in the side
+ * chat side ("" or NULL: the main chat), asking for a spoken reply when voice
+ * is set; the length, 0 if it doesn't fit. */
+static inline size_t muse_note_head_side(char *out, size_t cap, const char *node, const char *side, bool voice)
 {
     if (cap < MUSE_NOTE_HEAD_MAX) return 0;
     out[0] = '{';
     size_t n = muse_chat_node_field(out + 1, cap - 1, node);
     if (!n) return 0;
     n += 1;
+    n += muse_chat_side_field(out + n, cap - n, side);
     const char *fields = voice ? MUSE_NOTE_FIELDS_VOICE : MUSE_NOTE_FIELDS;
     size_t flen = voice ? sizeof(MUSE_NOTE_FIELDS_VOICE) : sizeof(MUSE_NOTE_FIELDS);
     memcpy(out + n, fields, flen);
     return n + flen - 1;
+}
+/* The note's head in the main chat. */
+static inline size_t muse_note_head_for(char *out, size_t cap, const char *node, bool voice)
+{
+    return muse_note_head_side(out, cap, node, NULL, voice);
 }
 /* The note's head asking for a text reply. */
 static inline size_t muse_note_head(char *out, size_t cap, const char *node)

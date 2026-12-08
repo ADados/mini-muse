@@ -88,6 +88,7 @@ extern "C" {
 #include "muse_wifi.h"
 }
 #include "muse_chat_priv.h"
+#include "muse_side_chat.h"
 #include "muse_options.h"
 #include "sdkconfig.h"
 #if CONFIG_MUSE_REALTIME_VOICE
@@ -1125,12 +1126,46 @@ static bool resolve_vm(char *err, size_t err_cap)
     return false;
 }
 
-static bool open_subscription(void)
+/* The side chat the subscription follows ("" for the main chat), the
+ * muse_side_chat generation it was opened for, and whether that side chat
+ * didn't exist yet (404): then the main chat's events are followed until the
+ * first message creates it (on_chat_ack). */
+static char s_sub_side[MUSE_SIDE_CHAT_ID_LEN + 1];
+static uint32_t s_sub_gen;
+static bool s_side_missing;
+
+static bool open_subscription_to(const char *side)
 {
     s_last_seq = s_last_row_seq = 0;
-    s_conn.sub_id = open_stream(K_SUB, "POST", "/chat/subscribe", "application/json", "application/x-ndjson", "{}",
+    char body[24 + MUSE_SIDE_CHAT_ID_LEN];
+    muse_chat_subscribe_body(body, sizeof(body), side);
+    strlcpy(s_sub_side, side, sizeof(s_sub_side));
+    s_conn.sub_id = open_stream(K_SUB, "POST", "/chat/subscribe", "application/json", "application/x-ndjson", body,
                                 true);
     return s_conn.sub_id != 0;
+}
+
+static bool open_subscription(void)
+{
+    char side[MUSE_SIDE_CHAT_ID_LEN + 1];
+    s_sub_gen = muse_side_chat_generation();
+    muse_side_chat_current(side);
+    s_side_missing = false;
+    if (side[0]) {
+        ESP_LOGI(TAG, "side chat %s", side);
+    }
+    return open_subscription_to(side);
+}
+
+/* Follow the side chat now in use: after a change, or once it exists. */
+static bool reopen_subscription(const char *why)
+{
+    ESP_LOGI(TAG, "subscription reopened: %s", why);
+    if (!send_reset(s_conn.sub_id)) {
+        return false;
+    }
+    s_conn.sub_id = 0;
+    return open_subscription();
 }
 
 #if CONFIG_ESP_TLS_CLIENT_SESSION_TICKETS
@@ -1595,7 +1630,9 @@ static bool send_note_part(bool last)
 static bool open_note(void)
 {
     char head[MUSE_NOTE_HEAD_MAX];   /* names the node (muse_chat_priv.h) */
-    size_t head_len = muse_note_head_for(head, sizeof(head), muse_chat_node_id(), s_turn.voice);
+    char side[MUSE_SIDE_CHAT_ID_LEN + 1];
+    muse_side_chat_current(side);
+    size_t head_len = muse_note_head_side(head, sizeof(head), muse_chat_node_id(), side, s_turn.voice);
     if (!head_len) {
         return false;
     }
@@ -1722,6 +1759,10 @@ static void send_chat(const char *text, const char *modality, bool spoken, cJSON
     /* The gadget's node at the top level, never chat_context (muse_chat_priv.h). */
     const char *node = muse_chat_node_id();
     cJSON_AddStringToObject(body, "node_id", node ? node : "");
+    char side[MUSE_SIDE_CHAT_ID_LEN + 1];
+    if (muse_side_chat_current(side)) {
+        cJSON_AddStringToObject(body, "session_id", side);   /* the gadget's own chat */
+    }
     if (!provided) {
         cJSON_AddStringToObject(body, "message", text);
         cJSON_AddStringToObject(body, "output_modality", modality);
@@ -2544,6 +2585,10 @@ static void on_chat_ack(stream_t *s)
     mark(M_ACK);
     ESP_LOGI(TAG, "chat/stream ack: user message %s", s_turn.user_ids[0]);
     cJSON_Delete(root);
+    /* The message just created the side chat: follow it before the reply comes. */
+    if (s_side_missing && s_conn.sub_id && !reopen_subscription("side chat created")) {
+        ESP_LOGW(TAG, "couldn't follow the new side chat");
+    }
     if (s_option_sending) {
         if (!s_turn.user_ids[0][0]) {
             muse_options_result(s_option_send->generation, MUSE_OPTIONS_UNCERTAIN, false,
@@ -3030,6 +3075,14 @@ static bool on_http_error(stream_t *s, const ApplicationResponseView &resp)
     memcpy(body, resp.body.data(), n);
     body[n] = '\0';
     ESP_LOGW(TAG, "stream %lld: HTTP %d %s", (long long)s->id, (int)resp.status, body);
+    /* A side chat Muse doesn't know yet: its first message creates it, so
+     * follow the main chat meanwhile instead of dropping the connection. */
+    if (s->kind == K_SUB && resp.status == 404 && s_sub_side[0] && !s_side_missing) {
+        ESP_LOGI(TAG, "side chat not created yet: following the main chat until the first message");
+        close_stream(s);
+        s_side_missing = true;
+        return open_subscription_to("");
+    }
     return stream_end(s, false);
 }
 
@@ -3412,6 +3465,13 @@ static void hatch_task(void *arg)
         }
         if (!poll_socket()) {
             drop_connection("receive failed");
+            continue;
+        }
+        /* The side chat was switched on, off or renewed (console): follow it
+         * between turns. */
+        if (s_turn.phase == P_IDLE && s_conn.sub_id && s_sub_gen != muse_side_chat_generation() &&
+            !reopen_subscription("side chat changed")) {
+            drop_connection("send failed");
             continue;
         }
         bool sent = true;

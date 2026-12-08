@@ -63,6 +63,7 @@ class ChatSession(unittest.TestCase):
 #include "muse_options.h"
 #include "minimp3.h"
 #include "muse_chat_priv.h"
+#include "muse_side_chat.h"
 #if CONFIG_MUSE_BOARD_SENSECAP_WATCHER || CONFIG_MUSE_LATEST_REPLY
 #include "muse_review.h"
 #include "muse_text.h"
@@ -141,6 +142,9 @@ static int64_t open_stream(kind_t kind, const char *verb, const char *path, cons
 static bool send_body(int64_t, const uint8_t *, size_t, bool) { return true; }
 /* The app's: Link's node id, which every chat body names (muse_chat_priv.h). */
 const char *muse_chat_node_id(void) { return "gadget-0a1b2c"; }
+/* The gadget's own side chat (muse_side_chat.h): none unless a case sets one. */
+static char fake_side[MUSE_SIDE_CHAT_ID_LEN + 1];
+bool muse_side_chat_current(char *out) { strlcpy(out, fake_side, MUSE_SIDE_CHAT_ID_LEN + 1); return fake_side[0]; }
 static void disconnect(const char *) {}
 static bool send_reset(int64_t) { return true; }
 /* Voice replies' speech (GET /api/voice/tts-stream): asked for, never answered here. */
@@ -394,6 +398,22 @@ static void chat_request(bool spoken) {
     assert(!strcmp(chat_body, spoken ? "{\"node_id\":\"gadget-0a1b2c\",\"message\":\"Hi\",\"output_modality\":\"text\","
                                        "\"device\":\"mcu-wearable\"}"
                                      : "{\"node_id\":\"gadget-0a1b2c\",\"message\":\"Hi\",\"output_modality\":\"text\"}"));
+}
+/* With the gadget's own side chat, every chat body names it, right after the node. */
+static void chat_request_in_side_chat(bool spoken) {
+    strlcpy(fake_side, "6f1c2d4e-0b7a-4c3e-9f5d-2a8b1e0c7d93", sizeof(fake_side));
+    chat_body[0] = '\0';
+    if (spoken) {
+        assert(turn_start(s_turn.gen + 1, false));
+        post_chat(" Hi");
+    } else {
+        text_begin("Hi");
+    }
+    assert(!strcmp(chat_body, spoken ? "{\"node_id\":\"gadget-0a1b2c\",\"session_id\":\"6f1c2d4e-0b7a-4c3e-9f5d-2a8b1e0c7d93\","
+                                       "\"message\":\"Hi\",\"output_modality\":\"text\",\"device\":\"mcu-wearable\"}"
+                                     : "{\"node_id\":\"gadget-0a1b2c\",\"session_id\":\"6f1c2d4e-0b7a-4c3e-9f5d-2a8b1e0c7d93\","
+                                       "\"message\":\"Hi\",\"output_modality\":\"text\"}"));
+    fake_side[0] = '\0';
 }
 #if CONFIG_MUSE_BOARD_SENSECAP_WATCHER || CONFIG_MUSE_LATEST_REPLY
 static char review[40000];
@@ -864,6 +884,8 @@ int main(int argc, char **argv) {
     case 17: typed_reply_at_cap(false, false); break;
     case 21: chat_request(true); break;
     case 22: chat_request(false); break;
+    case 91: chat_request_in_side_chat(true); break;
+    case 92: chat_request_in_side_chat(false); break;
     case 23: detaches_only_while_muse_works(); break;
     case 24: late_reply_matched_by_its_request(); break;
     case 25: pending_is_forgotten(); break;
@@ -1097,6 +1119,12 @@ int main(int argc, char **argv) {
     def test_dictated_turns_name_the_device_and_typed_turns_do_not(self):
         for watcher in (False, True):
             for name, case in [('dictated', 21), ('typed', 22)]:
+                with self.subTest(turn=name, watcher=watcher):
+                    self.run_case(case, watcher=watcher)
+
+    def test_side_chat_turns_name_the_side_chat(self):
+        for watcher in (False, True):
+            for name, case in [('dictated', 91), ('typed', 92)]:
                 with self.subTest(turn=name, watcher=watcher):
                     self.run_case(case, watcher=watcher)
 

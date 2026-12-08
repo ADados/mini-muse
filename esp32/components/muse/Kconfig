@@ -1099,4 +1099,15 @@ endif
             about half a second at 2 Mb/s, enough for a keyframe and the
             frames behind it.
 
+config MUSE_SIDE_CHAT
+    bool "Keep the gadget's conversations in their own Muse side chat"
+    default y if MUSE_BOARD_WAVESHARE_S3_AUDIO
+    default n
+    help
+        Every chat request names a side chat the gadget made (a UUID kept in
+        NVS), so its voice turns and Muse's replies stay out of the main chat.
+        Muse creates the side chat at the first message; until then the
+        gadget follows the main chat. Console: >side_chat, >side_chat=new
+        (start another), >side_chat=on, >side_chat=off.
+
 endmenu

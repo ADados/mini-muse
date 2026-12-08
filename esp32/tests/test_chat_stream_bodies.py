@@ -14,8 +14,9 @@
 
 """Every POST /chat/stream body the firmware sends (as the VM reads them): a
 top-level node_id (the one link.register sends), never a chat_context (the VM
-answers 400 "conflicting chat context fields"), no session_id or thread_id, and a non-empty message or
-items. Each body is built here from the code that builds it on the gadget."""
+answers 400 "conflicting chat context fields"), no thread_id, a session_id only
+for the gadget's own side chat (CONFIG_MUSE_SIDE_CHAT), and a non-empty message
+or items. Each body is built here from the code that builds it on the gadget."""
 
 from __future__ import annotations
 
@@ -33,6 +34,7 @@ MUSE = ROOT / "components/muse"
 FAKES = ROOT / "tests/link_fakes"
 
 NODE = "homelink-0a1b2c"
+SIDE = "6f1c2d4e-0b7a-4c3e-9f5d-2a8b1e0c7d93"
 
 
 HARNESS = r"""
@@ -60,9 +62,32 @@ int main(void)
     }
     printf("note_odd %s\n", n ? body : "");
     printf("note_small %zu\n", muse_note_head(body, 40, "@NODE@"));
+    /* the gadget's own side chat */
+    n = muse_note_head_side(body, sizeof(body), "@NODE@", "@SIDE@", true);
+    if (n) {
+        strcpy(body + n, "UklGRg==" MUSE_HATCH_NOTE_TAIL);
+    }
+    printf("note_side %s\n", n ? body : "");
+    n = muse_note_head_side(body, sizeof(body), "@NODE@", "", true);
+    if (n) {
+        strcpy(body + n, "UklGRg==" MUSE_HATCH_NOTE_TAIL);
+    }
+    printf("note_side_empty %s\n", n ? body : "");
+    /* an id's own characters only */
+    n = muse_note_head_side(body, sizeof(body), "@NODE@", "ab\"c\\d-1", false);
+    if (n) {
+        strcpy(body + n, "UklGRg==" MUSE_HATCH_NOTE_TAIL);
+    }
+    printf("note_side_odd %s\n", n ? body : "");
+    muse_chat_subscribe_body(body, sizeof(body), "@SIDE@");
+    printf("sub_side %s\n", body);
+    muse_chat_subscribe_body(body, sizeof(body), "");
+    printf("sub_main %s\n", body);
+    muse_chat_subscribe_body(body, sizeof(body), NULL);
+    printf("sub_null %s\n", body);
     return 0;
 }
-""".replace("@NODE@", NODE)
+""".replace("@NODE@", NODE).replace("@SIDE@", SIDE)
 
 
 class ChatStreamBodies(unittest.TestCase):
@@ -87,11 +112,15 @@ class ChatStreamBodies(unittest.TestCase):
             key, _, rest = line.partition(" ")
             cls.out[key] = rest
 
-    def check_body(self, raw: str, node: str = NODE) -> dict:
+    def check_body(self, raw: str, node: str = NODE, side: str | None = None) -> dict:
         body = json.loads(raw)
         self.assertEqual(body.get("node_id"), node, raw[:120])
-        for banned in ("chat_context", "session_id", "thread_id", "device_id"):
+        for banned in ("chat_context", "thread_id", "device_id"):
             self.assertNotIn(banned, body, raw[:120])
+        if side is None:
+            self.assertNotIn("session_id", body, raw[:120])
+        else:
+            self.assertEqual(body.get("session_id"), side, raw[:120])
         message = body.get("message")
         items = body.get("items")
         self.assertTrue((isinstance(message, str) and message) or (isinstance(items, list) and items), raw[:120])
@@ -109,6 +138,20 @@ class ChatStreamBodies(unittest.TestCase):
         # a node id with JSON's specials still makes a parsable body (they're left out)
         self.check_body(self.out["note_odd"], node="badnode")
         self.assertEqual(self.out["note_small"], "0")
+
+    def test_voice_note_in_the_side_chat(self) -> None:
+        body = self.check_body(self.out["note_side"], side=SIDE)
+        self.assertEqual(body["output_modality"], "voice")
+        self.assertEqual(body["items"][0]["data_base64"], "UklGRg==")
+        # no id: the main chat, no session_id at all
+        self.check_body(self.out["note_side_empty"])
+        # an id with JSON's specials still makes a parsable body (they're left out)
+        self.check_body(self.out["note_side_odd"], side="abcd-1")
+
+    def test_subscribe_bodies(self) -> None:
+        self.assertEqual(json.loads(self.out["sub_side"]), {"session_id": SIDE})
+        self.assertEqual(json.loads(self.out["sub_main"]), {})
+        self.assertEqual(json.loads(self.out["sub_null"]), {})
 
 
 if __name__ == "__main__":

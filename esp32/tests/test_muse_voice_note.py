@@ -214,6 +214,9 @@ class VoiceNoteHelpers(unittest.TestCase):
 
 HATCH_DRIVER = r'''
 extern "C" const char *muse_chat_node_id(void) { return "homelink-0a1b2c"; }
+#include "muse_side_chat.h"
+/* the main chat: no side chat here */
+extern "C" bool muse_side_chat_current(char *out) { out[0] = 0; return false; }
 
 static StreamBufferHandle_t s_in;
 static turn_t s_turn;

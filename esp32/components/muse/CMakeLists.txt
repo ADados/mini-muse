@@ -48,6 +48,7 @@ if(CONFIG_MUSE_ENABLED)
         "muse_voice.c"
         "muse_adpcm.c"
         "muse_settings.c"
+        "muse_side_chat.c"
         "muse_text.c"
         "muse_lang.c")
     if(CONFIG_MUSE_GADGET_BLE_AUDIO)
