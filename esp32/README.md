@@ -485,9 +485,15 @@ Component Registry only into builds with `MUSE_WAKEWORD_ENABLE`;
 and [`components/muse_wakeword/models/README.md`](components/muse_wakeword/models/README.md)
 describes the model.
 
-Replies from Muse are text: push-to-talk sends your voice note, Muse
-transcribes it and answers in writing, and boards with a screen show the
-answer as captions (Voice PE and reSpeaker Lite replies show up in the Muse app).
+Push-to-talk sends your voice note, Muse transcribes it, and on boards with
+PSRAM and a speaker it speaks the answer: the board fetches each reply's audio
+from Muse (`start_tts` in
+[`components/muse/muse_chat_session.cpp`](components/muse/muse_chat_session.cpp))
+and boards with a screen show captions along with it. With the speaker off,
+the answer is shown as text at reading pace, and boards without PSRAM get text
+replies. On the Voice PE and reSpeaker Lite, which have no screen, the text
+shows up in the Muse app. For shorter answers,
+ask for them in the message itself, such as "Answer in one sentence."
 A talk press counts once it has been held 250 ms (the hold contract), timed
 from the press itself, on a lit screen or a dark one.
 From the key- or touch-down the mic records into a 400 ms pre-roll (360 ms on
@@ -502,16 +508,6 @@ The SenseCAP Watcher's wheel posts a press only once it has been held 300 ms (a
 shorter click sleeps), already past the threshold. On boards without PSRAM the
 pre-roll goes up in short bursts between mic reads, so capture doesn't stall
 behind it.
-
-Two things you can change:
-
-- **Shorter answers.** Ask for them in the message itself, such as "Answer in
-  one sentence."
-- **Spoken answers.** Send each reply's text to a text-to-speech API of your
-  choice and play the audio it returns. On boards with PSRAM, `start_tts` in
-  [`components/muse/muse_chat_session.cpp`](components/muse/muse_chat_session.cpp)
-  is the spot: it has the reply text, and the MP3 decoder, speaker and volume
-  are already wired up there.
 
 To talk with Muse live instead (experimental), turn on "Live voice calls with
 Muse" under Muse in `idf.py menuconfig` (`CONFIG_MUSE_REALTIME_VOICE`). It's

@@ -117,6 +117,7 @@ static void turn_fail(const char *text) {
 }
 static bool ensure_connected() { return true; }
 bool muse_hatch_configured() { return true; }
+bool muse_settings_speaker_on() { return true; }
 static void resampler_init(resampler_t *, int, int) {}
 static void on_dictation_end(bool) {}
 static void log_marks() {}

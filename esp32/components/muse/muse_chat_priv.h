@@ -122,20 +122,32 @@ static inline size_t muse_chat_node_field(char *out, size_t cap, const char *nod
     "\"message\":\"\",\"output_modality\":\"text\",\"device\":\"" MUSE_CHAT_SPOKEN_DEVICE "\"," \
     "\"items\":[{\"type\":\"file\"," \
     "\"mime_type\":\"audio/wav\",\"filename\":\"voice_note.wav\",\"data_base64\":\""
+/* The same, asking for a reply Muse can speak (GET /api/voice/tts-stream). */
+#define MUSE_NOTE_FIELDS_VOICE \
+    "\"message\":\"\",\"output_modality\":\"voice\",\"device\":\"" MUSE_CHAT_SPOKEN_DEVICE "\"," \
+    "\"items\":[{\"type\":\"file\"," \
+    "\"mime_type\":\"audio/wav\",\"filename\":\"voice_note.wav\",\"data_base64\":\""
 #define MUSE_HATCH_NOTE_TAIL "\"}]}"
-#define MUSE_NOTE_HEAD_MAX (1 + 16 + MUSE_CHAT_NODE_MAX + sizeof(MUSE_NOTE_FIELDS))
+#define MUSE_NOTE_HEAD_MAX (1 + 16 + MUSE_CHAT_NODE_MAX + sizeof(MUSE_NOTE_FIELDS_VOICE))
 
-/* The note's head for node into out (cap >= MUSE_NOTE_HEAD_MAX); the
- * length, 0 if it doesn't fit. */
-static inline size_t muse_note_head(char *out, size_t cap, const char *node)
+/* The note's head for node into out (cap >= MUSE_NOTE_HEAD_MAX), asking
+ * for a spoken reply when voice is set; the length, 0 if it doesn't fit. */
+static inline size_t muse_note_head_for(char *out, size_t cap, const char *node, bool voice)
 {
     if (cap < MUSE_NOTE_HEAD_MAX) return 0;
     out[0] = '{';
     size_t n = muse_chat_node_field(out + 1, cap - 1, node);
     if (!n) return 0;
     n += 1;
-    memcpy(out + n, MUSE_NOTE_FIELDS, sizeof(MUSE_NOTE_FIELDS));
-    return n + sizeof(MUSE_NOTE_FIELDS) - 1;
+    const char *fields = voice ? MUSE_NOTE_FIELDS_VOICE : MUSE_NOTE_FIELDS;
+    size_t flen = voice ? sizeof(MUSE_NOTE_FIELDS_VOICE) : sizeof(MUSE_NOTE_FIELDS);
+    memcpy(out + n, fields, flen);
+    return n + flen - 1;
+}
+/* The note's head asking for a text reply. */
+static inline size_t muse_note_head(char *out, size_t cap, const char *node)
+{
+    return muse_note_head_for(out, cap, node, false);
 }
 #define MUSE_HATCH_WAV_HEADER 44
 

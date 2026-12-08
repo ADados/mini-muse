@@ -833,8 +833,9 @@ menu "ESP32 Device SDK"
         help
             Hold the centre button (XIAO BOOT on Seeed reSpeaker boards, BOOT
             on the Waveshare ESP32-S3-ePaper-1.54G), speak, then release to
-            send a voice note. The reply appears in the Muse app as text
-            unless a separate TTS integration is configured. Voice PE and
+            send a voice note. On boards with PSRAM and the speaker on, Muse
+            speaks the reply through the speaker; its text appears in the
+            Muse app. Voice PE and
             reSpeaker Lite retain their automatic enablement for existing
             configurations. Other boards must enable this option and select
             their exact audio board explicitly.
