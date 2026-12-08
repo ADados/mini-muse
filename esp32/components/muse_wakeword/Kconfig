@@ -159,6 +159,15 @@ menu "Muse wake word"
             echoey or noisy room sets about 200 so a blip of echo or a click
             doesn't open one; the pre-roll keeps the start of the words.
 
+    config MUSE_WAKEWORD_LOG_SCORES
+        bool "Log each burst of wake score (tuning)"
+        default n
+        depends on MUSE_WAKEWORD_ENABLE
+        help
+            One log line per burst of wake word score, with the peak of the
+            five-score mean the detector compares to its cutoff: how close
+            a missed wake word came. For tuning a board; off by default.
+
     config MUSE_WAKEWORD_MAX_CAPTURE_MS
         int "Longest hands-free turn (ms)"
         default 15000

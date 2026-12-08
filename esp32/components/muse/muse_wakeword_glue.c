@@ -340,6 +340,31 @@ static void tick(const muse_wakeword_input_t *in)
     }
 }
 
+#if CONFIG_MUSE_WAKEWORD_LOG_SCORES
+/* Tuning: one line per burst of wake score, with the peak of the five-score
+ * mean the detector compares to its cutoff. Runs in the wake task (the
+ * runner's feed calls it). */
+static void log_score(void *ctx, float p)
+{
+    (void)ctx;
+    static float last[5];
+    static unsigned n, quiet;
+    static float peak, peak_raw;
+    last[n++ % 5] = p;
+    float mean = (last[0] + last[1] + last[2] + last[3] + last[4]) / 5.0f;
+    if (p >= 0.05f || mean >= 0.05f) {
+        peak = mean > peak ? mean : peak;
+        peak_raw = p > peak_raw ? p : peak_raw;
+        quiet = 0;
+    } else if (peak_raw > 0.0f && ++quiet >= 10) {   /* 300 ms of nothing ends the burst */
+        ESP_LOGI(TAG, "score burst: peak mean %.2f, peak %.2f (wakes above the cutoff: 0.22 default, 0.13 high)",
+                 (double)peak, (double)peak_raw);
+        peak = peak_raw = 0.0f;
+        quiet = 0;
+    }
+}
+#endif
+
 /* A follow-up window that ended without a turn gives the ring back. */
 static void follow_up_settle(void)
 {
@@ -564,6 +589,9 @@ esp_err_t muse_wakeword_init(QueueHandle_t queue)
         ESP_LOGE(TAG, "no memory for wake word");
         return ESP_ERR_NO_MEM;
     }
+#if CONFIG_MUSE_WAKEWORD_LOG_SCORES
+    ww_runner_set_score_hook(s_runner, log_score, NULL);
+#endif
     muse_ww_ring_init(&s_pre, pre_storage, PRE_FRAMES);
     muse_ww_history_init(&s_hist, s_hist_slots, MUSE_WAKEWORD_BACKLOG_CHUNKS);
     muse_wakeword_config_t core_cfg = {
