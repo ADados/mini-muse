@@ -1,0 +1,30 @@
+{
+  "name": "Mini Muse speaker",
+  "version": "1.0.0+ge981fe9e",
+  "new_install_prompt_erase": true,
+  "new_install_improv_wait_time": 0,
+  "min_flash_bytes": 16777216,
+  "builds": [
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [
+        {
+          "path": "bootloader.bin",
+          "offset": 0
+        },
+        {
+          "path": "partition-table.bin",
+          "offset": 65536
+        },
+        {
+          "path": "ota_data_initial.bin",
+          "offset": 118784
+        },
+        {
+          "path": "muse-gadget.bin",
+          "offset": 131072
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+diff --git a/esp32/devices/sdkconfig.muse-waveshare-s3-175c b/esp32/devices/sdkconfig.muse-waveshare-s3-175c
+index 4060686..cd9c944 100644
+--- a/esp32/devices/sdkconfig.muse-waveshare-s3-175c
++++ b/esp32/devices/sdkconfig.muse-waveshare-s3-175c
+@@ -81,3 +81,8 @@ CONFIG_PM_PROFILING=y
+ #   link.register.
+ CONFIG_HOMEHUB_SETUP_TASKS_IN_PSRAM=y
+ CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=1024
++
++# Live voice calls with Muse (experimental)
++CONFIG_MUSE_REALTIME_VOICE=y
++
++CONFIG_MUSE_AVATAR_SYNC=y
+diff --git a/esp32/tools/muse/avatar.py b/esp32/tools/muse/avatar.py
+index 5175173..8accb8b 100644
+--- a/esp32/tools/muse/avatar.py
++++ b/esp32/tools/muse/avatar.py
+@@ -373,6 +373,9 @@ def build_candidate(src, key, work):
+     Returns (ok, output, root): root is the copy, whose build is the one to flash.
+     """
+     root = copy_tree(os.path.join(work, "esp32"))
++    for sib in ("protocols", "portable", "xplat"):   # local fix: the build needs these beside esp32/
++        if not os.path.exists(os.path.join(work, sib)):
++            os.symlink(os.path.join(os.path.dirname(ROOT), sib), os.path.join(work, sib))
+     b = build_dir(key)
+     mine = os.path.join(ROOT, b, "sdkconfig")
+     if os.path.exists(mine):

@@ -1,0 +1,10 @@
+[
+  {
+    "board": "muse-waveshare-s3-audio",
+    "name": "Mini Muse speaker (Waveshare ESP32-S3-AUDIO-Board)",
+    "usb": [
+      "303a:1001"
+    ],
+    "erase": false
+  }
+]
