@@ -231,6 +231,21 @@ mosaico_bundle() {
         --component-root $B/system-update --output $B/muse-gadget-system-update.irisfw >> "$log" 2>&1 || { tail -5 "$log"; return 1; }
     echo "System Update bundle: $B/muse-gadget-system-update.irisfw"
 }
+# Your own app-signing key (kept out of git): MUSE_SIGNING_KEY, or
+# ~/.config/muse/signing_key.pem when it exists. Wi-Fi updates then install
+# only images signed with it; without one the build signs with the shared
+# dev_signing_key.pem as before.
+signing_key=${MUSE_SIGNING_KEY:-}
+[ -z "$signing_key" ] && [ -f "$HOME/.config/muse/signing_key.pem" ] && signing_key=$HOME/.config/muse/signing_key.pem
+if [ "$cmd" = build ] && [ -n "$signing_key" ]; then
+    [ -r "$signing_key" ] || { echo "MUSE_SIGNING_KEY: can't read $signing_key" >&2; exit 1; }
+    mkdir -p $B
+    printf 'CONFIG_SECURE_BOOT_SIGNING_KEY="%s"\n' "$signing_key" > $B/sdkconfig.signing
+    defaults="$defaults;$B/sdkconfig.signing"
+    # An existing build keeps its own value over the defaults: set it there too.
+    [ -f $B/sdkconfig ] && sed -i.bak "s|^CONFIG_SECURE_BOOT_SIGNING_KEY=.*|CONFIG_SECURE_BOOT_SIGNING_KEY=\"$signing_key\"|" $B/sdkconfig && rm -f $B/sdkconfig.bak
+    echo "signing with $signing_key"
+fi
 if [ "$cmd" = build ]; then
     # Boards share managed_components/ with each other and with the Link build,
     # so build one at a time. Each resolves a different dependency set, and the

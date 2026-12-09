@@ -67,3 +67,7 @@ CONFIG_MUSE_WAKEWORD_LOG_SCORES=y
 
 # Set your SDK token in build-muse-waveshare-s3-audio/sdkconfig (ignored by
 # Git), not here.
+
+# Firmware updates from the owner's website (main/update_check.h): set the
+# address with >update.url=https://.../latest.json
+CONFIG_MUSE_UPDATE_CHECK=y

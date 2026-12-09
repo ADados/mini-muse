@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include "update_check.h"
 #include "muse_restart.h"
 #include "muse_bootguard.h"
 #include "muse_stack.h"
@@ -955,6 +956,7 @@ void muse_glue_start(void) {
     muse_input_set_console_hook(glue_console_command);
 #endif
     muse_input_set_safe_console_hook(glue_link_console);
+    update_check_start();   // firmware updates from the owner's website (update_check.h)
 #if CONFIG_MUSE_GADGET_BLE_AUDIO
     muse_input_set_press_hook(glue_press);   // a press the gadget itself detected opens start_mic
 #endif
@@ -1011,6 +1013,8 @@ void muse_glue_storage_ready(void) {
  * session images, the avatar face and the clock (these reach Muse), then
  * glue_link_console's. */
 static bool glue_console_command(const char *line) {
+    // Updates from the owner's website (update_check.h).
+    if (update_check_console(line)) return true;
 #if CONFIG_MUSE_GADGET_BLE_SESSION
     // One link.heartbeat on the device session; the answer is on mg.session.
     if (!strcmp(line, "session.ping")) {

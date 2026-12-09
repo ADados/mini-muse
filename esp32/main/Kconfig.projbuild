@@ -147,6 +147,30 @@ menu "ESP32 Device SDK"
             Each refresh is one call to the endpoint that can mint unusable
             tokens after an idle period, so keep this long. Set 0 to disable.
 
+    config MUSE_UPDATE_CHECK
+        bool "Check the owner's website for firmware updates"
+        depends on HOMEHUB_OTA_ENABLED && MUSE_ENABLED
+        default n
+        help
+            The device fetches a JSON file ({"version": ..., "url": ...})
+            over https a couple of minutes after boot, every
+            MUSE_UPDATE_CHECK_HOURS and on >update.check, and installs the
+            image it names when its version differs from the running one
+            and the speaker is idle (main/update_check.h). The image must be
+            this board's and signed with the key the running firmware was
+            built with. Set the address here or with >update.url=https://...
+
+    config MUSE_UPDATE_URL
+        string "Address of the update file (https)"
+        depends on MUSE_UPDATE_CHECK
+        default ""
+
+    config MUSE_UPDATE_CHECK_HOURS
+        int "Hours between update checks"
+        depends on MUSE_UPDATE_CHECK
+        range 1 168
+        default 6
+
     config HOMEHUB_OTA_ENABLED
         bool "Enable OTA firmware updates"
         default n

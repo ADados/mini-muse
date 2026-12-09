@@ -38,6 +38,7 @@ set(GADGET_SRCS
     "stack_monitor.c"
     "bug_report.c"
     "ota.c"
+    "update_check.c"   # updates from the owner's website (CONFIG_MUSE_UPDATE_CHECK)
     "image_fetch.c"
     "session_image.c"
     "mg_face.c"
