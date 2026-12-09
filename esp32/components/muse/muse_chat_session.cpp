@@ -2585,9 +2585,17 @@ static void on_chat_ack(stream_t *s)
     mark(M_ACK);
     ESP_LOGI(TAG, "chat/stream ack: user message %s", s_turn.user_ids[0]);
     cJSON_Delete(root);
-    /* The message just created the side chat: follow it before the reply comes. */
-    if (s_side_missing && s_conn.sub_id && !reopen_subscription("side chat created")) {
-        ESP_LOGW(TAG, "couldn't follow the new side chat");
+    /* The message just created the side chat: follow it before the reply comes.
+     * Muse's "working" status for this turn went to the side chat while the
+     * subscription was still on the main chat, so it was missed: count Muse as
+     * working, or a short first message ("let me check") would end the turn
+     * and drop the real answer that follows it. A later status corrects this,
+     * and a reply that comes after the turn plays as a late one. */
+    if (s_side_missing && s_conn.sub_id) {
+        if (!reopen_subscription("side chat created")) {
+            ESP_LOGW(TAG, "couldn't follow the new side chat");
+        }
+        s_turn.agent_busy = true;
     }
     if (s_option_sending) {
         if (!s_turn.user_ids[0][0]) {
