@@ -519,11 +519,11 @@ static void pre_get(size_t i, int16_t *out)
 static void play_prompts(void)
 {
     int8_t ids[sizeof(s_prompt_ids)];
-    taskENTER_CRITICAL(&s_prompt_lock);
+    portENTER_CRITICAL(&s_prompt_lock);
     int n = s_prompt_n;
     memcpy(ids, s_prompt_ids, (size_t)n);
     s_prompt_n = 0;
-    taskEXIT_CRITICAL(&s_prompt_lock);
+    portEXIT_CRITICAL(&s_prompt_lock);
     static int16_t chunk[MUSE_AUDIO_CHUNK];
     muse_wakeword_set_playback(true);
     for (int k = 0; k < n; k++) {
@@ -3042,10 +3042,10 @@ bool muse_prompts_say(const int8_t *ids, int n)
     if (n > (int)sizeof(s_prompt_ids)) {
         n = sizeof(s_prompt_ids);
     }
-    taskENTER_CRITICAL(&s_prompt_lock);
+    portENTER_CRITICAL(&s_prompt_lock);
     memcpy(s_prompt_ids, ids, (size_t)n);
     s_prompt_n = n;
-    taskEXIT_CRITICAL(&s_prompt_lock);
+    portEXIT_CRITICAL(&s_prompt_lock);
     muse_state_nudge();
     return true;
 }

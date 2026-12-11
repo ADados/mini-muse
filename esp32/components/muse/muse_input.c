@@ -677,6 +677,25 @@ static void aux_key(bool pressed, bool edge, bool injected)
         }
         return;
     }
+#if CONFIG_MUSE_VOICE_PROMPTS
+    /* No screen: a menu nobody can see is no use. A double press (two presses within 0.6 s) turns Phone setup
+     * (Bluetooth settings) on or off, and the speaker says which. */
+    if (edge && pressed) {
+        static int64_t last_press_us;
+        int64_t now = esp_timer_get_time();
+        if (muse_state_asleep()) {
+            set_asleep(false, muse_board->aux_button);
+        }
+        if (last_press_us && now - last_press_us < 600000) {
+            last_press_us = 0;
+            muse_state_poke();
+            toggle_phone_setup();
+        } else {
+            last_press_us = now;
+        }
+    }
+    return;
+#endif
     if (muse_board->touch) {
         aux_button(pressed, edge);
     } else {
