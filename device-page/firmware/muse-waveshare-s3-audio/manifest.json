@@ -1,6 +1,6 @@
 {
   "name": "Mini Muse speaker",
-  "version": "1.0.0+ge981fe9e",
+  "version": "1.0.0+g2c3516d8",
   "new_install_prompt_erase": true,
   "new_install_improv_wait_time": 0,
   "min_flash_bytes": 16777216,

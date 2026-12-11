@@ -59,7 +59,10 @@ speaker isn't a browser.
 - Don't put the page inside an iframe. Replit's in-editor preview is an
   iframe, so Web Serial is blocked there: open the deployed URL in its own
   Chrome or Edge tab. If you must embed it, the iframe needs
-  `allow="serial"`.
+  `allow="serial; bluetooth"`.
+- The page's Bluetooth section (`ble-settings.js`) uses Web Bluetooth. It needs
+  nothing from the server beyond HTTPS: no extra headers or CSP entries. It
+  works in Chrome and Edge on a computer or Android, not on iPhone or Safari.
 - No `Permissions-Policy` that turns off `serial`.
 
 ## 4. Linking from the site
@@ -137,4 +140,3 @@ These would need a small backend on Replit; not part of this spec:
 - Seeing the speaker from anywhere (online, version, Wi-Fi) and an
   "Update now" button: the speaker would check in to an API every minute or
   so.
-- Bluetooth settings from the page (needs a firmware change first).

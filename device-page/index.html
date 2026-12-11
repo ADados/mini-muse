@@ -289,12 +289,51 @@ limitations under the License.
       </details>
     </details>
 
+    <details class="card" id="ble-card">
+      <summary>Bluetooth settings (no cable)</summary>
+      <p class="note">Change the speaker's Wi-Fi without a USB cable. Needs Chrome or Edge on a computer or Android phone.</p>
+      <ol class="note">
+        <li>Double-press <strong>KEY2</strong> on the speaker. It says "Bluetooth setup is on".</li>
+        <li>Click <strong>Connect over Bluetooth</strong> and pick <code>MuseGadget-...</code>.</li>
+        <li>The first time, your computer asks for a code: the speaker reads it out loud, twice.</li>
+      </ol>
+      <p class="status error" id="ble-unsupported" hidden>This browser has no Bluetooth. Use Chrome or Edge.</p>
+      <div class="button-row">
+        <button id="ble-connect" type="button" class="button">Connect over Bluetooth</button>
+      </div>
+      <div id="ble-connected" hidden>
+        <table class="status-table"><tbody>
+          <tr><th>Speaker</th><td id="ble-name"></td></tr>
+          <tr><th>Firmware</th><td id="ble-fw"></td></tr>
+          <tr><th>Wi-Fi</th><td id="ble-wifi"></td></tr>
+        </tbody></table>
+        <form id="ble-wifi-form" class="settings-grid" autocomplete="off">
+          <label for="ble-ssid">Wi-Fi network</label>
+          <div class="control"><input id="ble-ssid" type="text" maxlength="32" required></div>
+          <label for="ble-pass">Password</label>
+          <div class="control"><input id="ble-pass" type="password" maxlength="64"></div>
+          <span></span>
+          <div class="button-row">
+            <button type="submit" class="button">Send Wi-Fi to the speaker</button>
+            <button id="ble-forget" type="button" class="button secondary">Forget saved networks</button>
+          </div>
+          <label for="ble-volume">Volume</label>
+          <div class="control"><input id="ble-volume" type="range" min="0" max="100" step="1"> <output id="ble-volume-out"></output></div>
+        </form>
+        <p class="note">Wi-Fi changes work for 10 minutes after the double-press. The Muse token is never sent over Bluetooth: set it over USB above.</p>
+        <div class="button-row"><button id="ble-refresh" type="button" class="button secondary">Read status again</button></div>
+      </div>
+      <p id="ble-status" class="status"></p>
+    </details>
+
     <footer class="note">
-      <span data-i18n="footer.boot.before">Board not showing up? Some boards need you to hold </span><strong>BOOT</strong><span data-i18n="footer.boot.after"> while plugging in USB.</span><span data-i18n="footer.built.before"> Built from </span><span id="commit">the speaker-board branch (e981fe9)</span><span data-i18n="footer.built.after">.</span>
+      <span data-i18n="footer.boot.before">Board not showing up? Some boards need you to hold </span><strong>BOOT</strong><span data-i18n="footer.boot.after"> while plugging in USB.</span><span data-i18n="footer.built.before"> Built from </span><span id="commit">the speaker-board branch (2c3516d)</span><span data-i18n="footer.built.after">.</span>
     </footer>
   </main>
 
   <script type="module">
+    import { initBleSettings } from "./ble-settings.js";
+    initBleSettings();
     import {
       createSessionLog, fingerprint, logFileName, stopMessage, transferLines, versionsMatch,
     } from "./flasher-core.js";

@@ -134,6 +134,31 @@ Current side chat id: `3bfdd1d2-2a33-4b6c-b605-f0ab39e362d3` (read it with
 - **Publishing:** build, run `publish-update.sh` (refuses builds not signed
   with the owner's key), upload `device-page/firmware/` to the website.
 
+## Bluetooth settings
+
+Firmware 2c3516d and later. The speaker has no screen, so it talks instead:
+- Double-press KEY2: Bluetooth setup turns on and the speaker says "Bluetooth
+  setup is on" (double-press again: "... off"). It advertises as
+  `MuseGadget-XXXXXX` until the next restart.
+- The first connection pairs with a six-digit passkey (LE Secure Connections).
+  The speaker reads the code aloud twice; the computer or phone asks for it.
+  The spoken prompts are recorded into the firmware
+  (`components/muse/prompts/voice_prompts.pcm`, made with
+  `tools/muse/make_voice_prompts.py` on a Mac), so they work offline.
+- Settings service `4d757365-0001-4000-8000-6a6f6c6c7900`: write `key=value`
+  lines to `...0002...`; read JSON status from `...0003...`, which also
+  notifies `<cmd>: <result>` after each write.
+- Wi-Fi (`wifi.ssid=`, `wifi.pass=`, `wifi.connect`, `wifi.forget`) is accepted
+  only over the bonded link and, once the speaker is set up, only within 10
+  minutes of the double-press. Otherwise the answer is
+  `error: locked: turn on Phone setup, or reset pairing`. Volume and speaker
+  on/off work any time over the bond.
+- The Muse token is never accepted over Bluetooth: USB only.
+- Kconfig: `CONFIG_MUSE_VOICE_PROMPTS`, `CONFIG_MUSE_BLE_WIFI_WRITES` (both on
+  for this board).
+- The device page's "Bluetooth settings" section does all of this from Chrome
+  or Edge.
+
 ## Serial console
 
 Lines starting with `>` sent to the USB serial port are commands; replies start
