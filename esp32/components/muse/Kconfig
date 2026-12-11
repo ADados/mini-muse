@@ -1099,6 +1099,26 @@ endif
             about half a second at 2 Mb/s, enough for a keyframe and the
             frames behind it.
 
+config MUSE_VOICE_PROMPTS
+    bool "Spoken prompts for a board without a screen"
+    default y if MUSE_BOARD_WAVESHARE_S3_AUDIO
+    default n
+    help
+        Short prompts recorded into the firmware (prompts/voice_prompts.pcm,
+        about 260 KB), played without a network: the Bluetooth pairing code
+        read aloud, and Phone setup on/off (double-press the aux key).
+
+config MUSE_BLE_WIFI_WRITES
+    bool "Set Wi-Fi over Bluetooth (Phone setup)"
+    default y if MUSE_BOARD_WAVESHARE_S3_AUDIO
+    default n
+    help
+        Lets the Bluetooth settings service take wifi.ssid, wifi.pass,
+        wifi.connect and wifi.forget in a release build, still only over a
+        passkey-authenticated bond and, once the gadget is set up, only
+        within the 10 minutes after the user turns Phone setup on. The Muse
+        account (hatch.*) stays off Bluetooth.
+
 config MUSE_SIDE_CHAT
     bool "Keep the gadget's conversations in their own Muse side chat"
     default y if MUSE_BOARD_WAVESHARE_S3_AUDIO

@@ -30,6 +30,7 @@
 
 #include "esp_timer.h"
 #include "muse_ble_gate.h"
+#include "muse_prompts.h"
 #include "muse_chat.h"
 #include "muse_link.h"
 #include "muse_settings.h"
@@ -184,7 +185,13 @@ static void run_command(char *cmd, muse_line_origin_t origin)
     bool wireless = origin != MUSE_LINE_WIRED;   /* anything but the physical console port: fail closed */
     bool part = s_token_parts && !strcmp(cmd, "hatch.token+");
     s_token_parts = false;   /* any other command ends a token's parts */
-    if (wireless && !muse_ble_gate_in_build(cmd, test_build)) {
+#if CONFIG_MUSE_BLE_WIFI_WRITES
+    /* This board sets its Wi-Fi over Bluetooth (not its Muse account). */
+    bool wifi_writes = !strncmp(cmd, "wifi.", 5);
+#else
+    bool wifi_writes = false;
+#endif
+    if (wireless && !wifi_writes && !muse_ble_gate_in_build(cmd, test_build)) {
         res = "not in this build";   /* a release build: Wi-Fi and the account are set up in the Muse app */
     } else if (!part && wireless && !muse_ble_gate_allows(cmd, was_set_up, esp_timer_get_time(), s_window_until_us)) {
         /* Set up, so Wi-Fi and the account change over the air only from a window the user opens (Settings >
@@ -418,6 +425,11 @@ int muse_ble_gap_event(struct ble_gap_event *ev)
             s_passkey = io.passkey;
             muse_state_poke();
             ESP_LOGI(TAG, "pairing: showing passkey");
+#if CONFIG_MUSE_VOICE_PROMPTS
+            /* No screen: the speaker reads the code aloud (muse_prompts.h). */
+            int8_t ids[40];
+            muse_prompts_say(ids, muse_prompts_code_sequence(io.passkey, ids));
+#endif
             ble_sm_inject_io(ev->passkey.conn_handle, &io);
         }
         break;

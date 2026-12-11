@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include "muse_prompts.h"
 #include "muse_voice.h"
 
 #include <math.h>
@@ -362,6 +363,10 @@ static volatile float s_monitor_db = -100.0f;
 static volatile bool s_chirp;
 static volatile bool s_loopback;
 static volatile bool s_mp3test;
+/* Spoken prompts to play (muse_prompts_say), set by another task. */
+static portMUX_TYPE s_prompt_lock = portMUX_INITIALIZER_UNLOCKED;
+static int8_t s_prompt_ids[48];
+static volatile int s_prompt_n;
 static atomic_int s_call_view;
 static atomic_bool s_ptt_call;
 static atomic_bool s_shutdown;
@@ -510,6 +515,36 @@ static void pre_get(size_t i, int16_t *out)
 }
 
 /* Call after Muse plays anything: its own sound must not become pre-roll. */
+/* Plays the queued spoken prompts (muse_prompts.h) on the speaker. */
+static void play_prompts(void)
+{
+    int8_t ids[sizeof(s_prompt_ids)];
+    taskENTER_CRITICAL(&s_prompt_lock);
+    int n = s_prompt_n;
+    memcpy(ids, s_prompt_ids, (size_t)n);
+    s_prompt_n = 0;
+    taskEXIT_CRITICAL(&s_prompt_lock);
+    static int16_t chunk[MUSE_AUDIO_CHUNK];
+    muse_wakeword_set_playback(true);
+    for (int k = 0; k < n; k++) {
+        size_t len = 0;
+        const int16_t *pcm = ids[k] == MUSE_PROMPT_PAUSE ? NULL : muse_prompt(ids[k], &len);
+        if (ids[k] == MUSE_PROMPT_PAUSE) {
+            memset(chunk, 0, sizeof(chunk));
+            for (int z = 0; z < 4000 / MUSE_AUDIO_CHUNK + 1; z++) {   /* about 0.25 s */
+                muse_audio_write(chunk, MUSE_AUDIO_CHUNK);
+            }
+            continue;
+        }
+        for (size_t i = 0; pcm && i < len; i += MUSE_AUDIO_CHUNK) {
+            size_t m = len - i < MUSE_AUDIO_CHUNK ? len - i : MUSE_AUDIO_CHUNK;
+            memcpy(chunk, (const uint8_t *)pcm + i * 2, m * 2);   /* the pack may sit unaligned */
+            muse_audio_write(chunk, m);
+        }
+    }
+    muse_wakeword_set_playback(false);
+}
+
 static void pre_reset(void)
 {
     s_pre_fill = 0;
@@ -2595,7 +2630,7 @@ static void voice_task(void *arg)
              * does the wake word opt-in. Not muse_wakeword_listening(): it
              * reads false while resting, and briefly after a reply until the
              * wake task applies playback off. */
-            bool rest = asleep && battery && !s_chirp && !s_mp3test && !s_loopback && !client_playing() &&
+            bool rest = asleep && battery && !s_chirp && !s_mp3test && !s_loopback && !s_prompt_n && !client_playing() &&
                         !muse_wakeword_enabled();
 #if HOLD_NOTES
             /* A press goes first: send_held() leaves it queued and returns
@@ -2627,8 +2662,12 @@ static void voice_task(void *arg)
                 muse_state_wait_awake(s_waiting ? HELD_POLL_MS : REST_BACKSTOP_MS);
                 continue;
             }
-            if (s_chirp || s_mp3test || s_loopback) {
+            if (s_chirp || s_mp3test || s_loopback || s_prompt_n) {
                 claim_audio(true);
+            }
+            if (s_prompt_n) {
+                play_prompts();
+                pre_reset();
             }
             if (s_chirp) {
                 s_chirp = false;
@@ -2992,6 +3031,23 @@ void muse_voice_request_loopback(void)
 {
     s_loopback = true;
     muse_state_nudge();
+}
+
+bool muse_prompts_say(const int8_t *ids, int n)
+{
+    size_t len;
+    if (!muse_prompt(0, &len) || n <= 0) {
+        return false;
+    }
+    if (n > (int)sizeof(s_prompt_ids)) {
+        n = sizeof(s_prompt_ids);
+    }
+    taskENTER_CRITICAL(&s_prompt_lock);
+    memcpy(s_prompt_ids, ids, (size_t)n);
+    s_prompt_n = n;
+    taskEXIT_CRITICAL(&s_prompt_lock);
+    muse_state_nudge();
+    return true;
 }
 
 void muse_voice_request_mp3test(void)

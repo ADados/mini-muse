@@ -88,7 +88,12 @@ class MuseBleGate(unittest.TestCase):
         ble = (MUSE / "muse_ble.c").read_text()
         run = ble[ble.index("static void run_command(char *cmd, muse_line_origin_t origin)"):]
         run = run[:run.index("\n}\n")]
-        self.assertIn("if (wireless && !muse_ble_gate_in_build(cmd, test_build)) {", run)
+        self.assertIn("if (wireless && !wifi_writes && !muse_ble_gate_in_build(cmd, test_build)) {", run)
+        # The one board option that lets Wi-Fi (never the Muse account) through: still the window gate below,
+        # and only commands named wifi.*.
+        self.assertIn('bool wifi_writes = !strncmp(cmd, "wifi.", 5);', run)
+        self.assertIn("#else\n    bool wifi_writes = false;", run)
+        self.assertIn("muse_ble_gate_allows(cmd, was_set_up", run)
         kconfig = (ROOT / "main" / "Kconfig.projbuild").read_text()
         block = kconfig[kconfig.index("config MUSE_GADGET_TEST_BUILD"):]
         self.assertIn("default n", block[:block.index("help")])

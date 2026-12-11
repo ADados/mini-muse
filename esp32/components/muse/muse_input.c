@@ -15,6 +15,7 @@
  */
 
 #include "esp_timer.h"
+#include "muse_prompts.h"
 #include "muse_side_chat.h"
 #include "muse_f2.h"
 #include "sdkconfig.h"
@@ -500,6 +501,10 @@ static void toggle_phone_setup(void)
     bool on = !muse_settings_ble_on();
     ESP_LOGI(TAG, "phone setup %s", on ? "on" : "off");
     muse_ble_phone_setup(on);
+#if CONFIG_MUSE_VOICE_PROMPTS
+    int8_t said = on ? MUSE_PROMPT_SETUP_ON : MUSE_PROMPT_SETUP_OFF;   /* no screen to say it */
+    muse_prompts_say(&said, 1);
+#endif
     muse_ble_status_t b;
     muse_ble_status(&b);
     if (on && b.name[0]) {
