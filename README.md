@@ -19,7 +19,7 @@ own side chat in the Muse app.
 
 ## Latest firmware
 
-Version `1.0.0+g2c3516d8` (source commit `2c3516d` on `firmware-source`):
+Version `1.0.0+gf49170e5` (source commit `f49170e` on `firmware-source`):
 push-to-talk and "Hey Muse" wake word, spoken replies, follow-up listening,
 side chat, Wi-Fi updates from the owner's website. Images are signed with the
 owner's own key, which is not in this repository.

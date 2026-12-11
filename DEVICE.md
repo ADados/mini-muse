@@ -136,7 +136,7 @@ Current side chat id: `3bfdd1d2-2a33-4b6c-b605-f0ab39e362d3` (read it with
 
 ## Bluetooth settings
 
-Firmware 2c3516d and later. The speaker has no screen, so it talks instead:
+Firmware f49170e and later. The speaker has no screen, so it talks instead:
 - Double-press KEY2: Bluetooth setup turns on and the speaker says "Bluetooth
   setup is on" (double-press again: "... off"). It advertises as
   `MuseGadget-XXXXXX` until the next restart.
