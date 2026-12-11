@@ -5,6 +5,44 @@ hosts a ready-made device page and the speaker's firmware files. The speaker
 and the page do all the device work; the site only has to serve the files
 correctly. No backend, database or login is needed for this part.
 
+## The device page: what it is and what it does
+
+`/device/` is a finished, self-contained page (`device-page/` in the repo
+https://github.com/ADados/mini-muse, also `device-page.zip`). Upload it
+as it is: don't rebuild, restyle or rewrite it, and don't move its logic into
+the site's own framework. The site only links to it. It has four sections:
+
+| Section | Connection | What the owner can do |
+|---|---|---|
+| Install | USB cable (Web Serial) | Flash the latest signed firmware to the speaker, without erasing its settings. |
+| SDK token | USB cable | Send the Muse SDK token to the speaker. The token stays in the browser and the speaker; never on the site's server. |
+| Device settings | USB cable | See the speaker's status and version; change volume, speaker on/off and microphone gain; turn the "Hey Muse" wake word on or off; see or restart the side chat. |
+| Bluetooth settings (no cable) | Bluetooth (Web Bluetooth) | Pair with the code the speaker reads aloud, then set the Wi-Fi network and password, see the Wi-Fi status, and set the volume. |
+
+How Bluetooth works for the visitor:
+1. Double-press KEY2 on the speaker. It says "Bluetooth setup is on".
+2. Click "Connect over Bluetooth" and pick `MuseGadget-...`.
+3. The first time, the computer asks for a 6-digit code; the speaker reads it
+   out loud twice.
+4. Wi-Fi changes are accepted for 10 minutes after the double-press. The Muse
+   token is never sent over Bluetooth.
+
+Browsers: Chrome or Edge on a computer for everything. Chrome on Android for
+the Bluetooth section only. Safari, Firefox and iPhone can't use this page.
+
+The page's files:
+
+| File | Purpose |
+|---|---|
+| `index.html` | The page and its styles |
+| `flasher-core.js`, `flasher-hooks.js`, `paced-serial.js`, `version-read.js` | USB install and talking to the speaker over USB |
+| `sdk-token.js`, `token-memory.js` | The SDK token step |
+| `device-settings.js` | The USB settings section |
+| `ble-settings.js` | The Bluetooth section |
+| `i18n.js` | Page text |
+| `boards.json`, `build.json` | Which board and build the page offers |
+| `firmware/muse-waveshare-s3-audio/` | The firmware files and `latest.json` |
+
 ## 1. Files to host
 
 Upload the folder `device-page/` (from `device-page.zip`) unchanged so it is
@@ -67,9 +105,10 @@ speaker isn't a browser.
 
 ## 4. Linking from the site
 
-Add a menu link to `/device/`. Tell visitors: use Chrome or Edge on a
-computer and plug the speaker in by USB. Safari, Firefox and phones can't
-use this page.
+Add a menu link to `/device/` (for example "My speaker"). Tell visitors:
+use Chrome or Edge on a computer; plug the speaker in by USB to install
+firmware or change settings, or use the Bluetooth section with no cable to
+change Wi-Fi. Safari, Firefox and iPhone can't use this page.
 
 ## 5. Telling the speaker where to check for updates
 
@@ -130,7 +169,10 @@ image at every check until the folder is complete.
 4. `.../muse-gadget.bin` downloads about 2 MB of binary, not HTML.
 5. On the device page, Device settings > Connect (speaker plugged in) shows
    the speaker's status.
-6. After setting `>update.url=...`, `>update` over USB shows the address;
+6. Bluetooth settings: double-press KEY2, click "Connect over Bluetooth",
+   pick `MuseGadget-...`, enter the code the speaker reads out, and the
+   speaker's Wi-Fi status shows.
+7. After setting `>update.url=...`, `>update` over USB shows the address;
    `>update.check` and, a few seconds later, `>update` show "up to date
    (...)" or "installing ...".
 
