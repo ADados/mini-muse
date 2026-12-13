@@ -71,3 +71,8 @@ CONFIG_MUSE_WAKEWORD_LOG_SCORES=y
 # Firmware updates from the owner's website (main/update_check.h): set the
 # address with >update.url=https://.../latest.json
 CONFIG_MUSE_UPDATE_CHECK=y
+
+# Spoken notifications from the owner's website (main/notify_check.h): set
+# the address with >notify.url=https://.../api/speaker/poll and the site's
+# device key with >notify.key=...
+CONFIG_MUSE_NOTIFY_CHECK=y

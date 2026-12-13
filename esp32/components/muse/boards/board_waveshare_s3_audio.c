@@ -27,6 +27,11 @@
  * I2C SDA 11 / SCL 10; I2S MCLK 12, BCLK 13, WS 14, DIN 15 (mics),
  * DOUT 16 (speaker); TCA9555 at 0x20 with P10 the amp enable and P11-P13
  * the keys (active low); LEDs on GPIO38.
+ *
+ * Battery: the schematic's divider (200K/100K, 3x) reaches GPIO1 (ADC1
+ * channel 0) only through a 0 ohm link that ships unfitted, and GPIO1 is
+ * also the camera's HREF. Without it the pin reads nothing, the board
+ * reports no battery, and the rest works as before (read_power).
  */
 #include <math.h>
 #include <string.h>
@@ -34,6 +39,10 @@
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "driver/i2s_std.h"
+#include "driver/usb_serial_jtag.h"
+#include "esp_adc/adc_cali.h"
+#include "esp_adc/adc_cali_scheme.h"
+#include "esp_adc/adc_oneshot.h"
 #include "es8311_codec.h"
 #include "es7210_adc.h"
 #include "esp_check.h"
@@ -50,6 +59,7 @@
 #include "muse_audio.h"
 #include "muse_board.h"
 #include "muse_link.h"
+#include "muse_lipo.h"
 #include "muse_mem.h"
 
 static const char *TAG = "board";
@@ -65,6 +75,14 @@ static const char *TAG = "board";
 
 #define LED_GPIO GPIO_NUM_38
 #define LED_COUNT 7
+
+#define BAT_GPIO GPIO_NUM_1
+#define BAT_ADC ADC_CHANNEL_0     /* GPIO1 on ADC1 */
+#define BAT_DIVIDER 3             /* 200K over 100K */
+/* With the internal pull-down on, an unconnected pin reads near 0 V; the
+ * divider (67K source) still holds it above this. */
+#define BAT_PRESENT_MV 150
+#define BAT_MIN_MV 2500           /* under this (at the cell) it isn't a cell */
 
 /* TCA9555: 16 pins in two ports; registers come in pairs (port 0, port 1). */
 #define TCA_ADDR 0x20
@@ -88,6 +106,9 @@ static i2c_master_dev_handle_t s_tca;
 static SemaphoreHandle_t s_tca_lock;
 static uint8_t s_out1 = 0xff;   /* amp on from init and kept on (as Waveshare's own configs do) */
 static muse_gpio_button_t s_boot;
+static adc_oneshot_unit_handle_t s_adc;
+static adc_cali_handle_t s_cali;
+static SemaphoreHandle_t s_bat_lock;   /* read_power runs from several tasks */
 static led_strip_handle_t s_leds;
 static SemaphoreHandle_t s_lv_lock;
 
@@ -147,6 +168,75 @@ static void led_task(void *arg)
     }
 }
 
+/* The battery ADC; on failure read_power just reports no battery. */
+static void battery_init(void)
+{
+    s_bat_lock = xSemaphoreCreateMutex();
+    const adc_oneshot_unit_init_cfg_t unit = { .unit_id = ADC_UNIT_1 };
+    const adc_oneshot_chan_cfg_t ch = { .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_12 };
+    if (adc_oneshot_new_unit(&unit, &s_adc) != ESP_OK || adc_oneshot_config_channel(s_adc, BAT_ADC, &ch) != ESP_OK) {
+        ESP_LOGW(TAG, "battery ADC unavailable");
+        s_adc = NULL;
+        return;
+    }
+    const adc_cali_curve_fitting_config_t cali = {
+        .unit_id = ADC_UNIT_1, .chan = BAT_ADC, .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_12,
+    };
+    if (adc_cali_create_scheme_curve_fitting(&cali, &s_cali) != ESP_OK) {
+        s_cali = NULL;   /* uncalibrated: raw * 3300 / 4095 */
+    }
+}
+
+/* The pin's voltage in mV, the average of 8 readings; -1 on error. */
+static int battery_pin_mv(void)
+{
+    int sum = 0;
+    for (int i = 0; i < 8; i++) {
+        int v;
+        if (adc_oneshot_read(s_adc, BAT_ADC, &v) != ESP_OK) return -1;
+        sum += v;
+    }
+    int raw = sum / 8, mv;
+    if (!s_cali || adc_cali_raw_to_voltage(s_cali, raw, &mv) != ESP_OK) mv = raw * 3300 / 4095;
+    return mv;
+}
+
+/*
+ * The battery through the divider on GPIO1. A first reading with the pin's
+ * pull-down on tells a fitted divider from an open pin (the 0 ohm link
+ * isn't fitted at the factory); the second, without it, is the voltage.
+ * No charge-state line reaches the chip, and USB is seen only when a
+ * computer is on the other end.
+ *
+ * The percentage reaches Muse (battery_pct) only with
+ * CONFIG_MUSE_S3AUDIO_BATTERY_PERCENT: a USB charger without data looks like
+ * "on battery", which turns on battery-saving Wi-Fi. Without it the voltage
+ * is still reported (battery_mv) for the notification check and >battery.
+ */
+static esp_err_t read_power(muse_power_t *out)
+{
+    out->battery_pct = -1;
+    out->battery_mv = 0;
+    out->charging = false;
+    out->usb = usb_serial_jtag_is_connected();
+    if (!s_adc || !s_bat_lock) return ESP_OK;
+    xSemaphoreTake(s_bat_lock, portMAX_DELAY);
+    gpio_pulldown_en(BAT_GPIO);
+    int probe = battery_pin_mv();
+    gpio_pulldown_dis(BAT_GPIO);
+    vTaskDelay(pdMS_TO_TICKS(2));
+    int pin = battery_pin_mv();
+    xSemaphoreGive(s_bat_lock);
+    if (probe < BAT_PRESENT_MV || pin < 0 || pin * BAT_DIVIDER < BAT_MIN_MV) {
+        return ESP_OK;   /* no divider fitted, or no cell */
+    }
+    out->battery_mv = pin * BAT_DIVIDER;
+#if CONFIG_MUSE_S3AUDIO_BATTERY_PERCENT
+    out->battery_pct = muse_lipo_pct(out->battery_mv);
+#endif
+    return ESP_OK;
+}
+
 static esp_err_t init(void)
 {
     s_tca_lock = xSemaphoreCreateMutex();
@@ -185,6 +275,8 @@ static esp_err_t init(void)
     ESP_RETURN_ON_ERROR(muse_gpio_button_init(&s_boot, GPIO_NUM_0), TAG, "boot button");
     /* BOOT is held at flashing time; don't count a held button as a press. */
     s_boot.pressed = gpio_get_level(GPIO_NUM_0) == 0;
+
+    battery_init();
 
     const led_strip_config_t strip = {
         .strip_gpio_num = LED_GPIO, .max_leds = LED_COUNT, .led_model = LED_MODEL_WS2812,
@@ -420,6 +512,7 @@ static const muse_board_t s_board = {
     .set_mic_gain = NULL,   /* default: esp_codec_dev_set_in_gain */
     .poll_buttons = poll_buttons,
     .safe_key = safe_key,
+    .read_power = read_power,
 };
 
 /* Home Link's app_main starts Muse with this board (main/main.c). */

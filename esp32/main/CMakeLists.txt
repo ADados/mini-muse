@@ -39,6 +39,7 @@ set(GADGET_SRCS
     "bug_report.c"
     "ota.c"
     "update_check.c"   # updates from the owner's website (CONFIG_MUSE_UPDATE_CHECK)
+    "notify_check.c"   # spoken notifications from the owner's website (CONFIG_MUSE_NOTIFY_CHECK)
     "image_fetch.c"
     "session_image.c"
     "mg_face.c"
@@ -96,6 +97,7 @@ set(GADGET_REQUIRES
     mbedtls
     efuse
     muse
+    minimp3   # spoken notifications' MP3 audio (notify_check.c)
     muse_gadget_ble
     muse_image_id
     # WebAssembly apps (CONFIG_MUSE_WASM_APPS); without them it builds nothing.

@@ -367,6 +367,12 @@ static volatile bool s_mp3test;
 static portMUX_TYPE s_prompt_lock = portMUX_INITIALIZER_UNLOCKED;
 static int8_t s_prompt_ids[48];
 static volatile int s_prompt_n;
+/* A clip to play once idle (muse_voice_play_clip), handed over by another task. */
+static portMUX_TYPE s_clip_lock = portMUX_INITIALIZER_UNLOCKED;
+static int16_t *volatile s_clip;
+static size_t s_clip_n;
+static bool s_clip_chime;
+static int16_t s_clip_none[1];   /* stands in for "the chime alone"; never freed */
 static atomic_int s_call_view;
 static atomic_bool s_ptt_call;
 static atomic_bool s_shutdown;
@@ -543,6 +549,33 @@ static void play_prompts(void)
         }
     }
     muse_wakeword_set_playback(false);
+}
+
+/* Plays the handed-over clip (muse_voice_play_clip), the "ping" first if asked, and frees it. */
+static void play_clip(void)
+{
+    portENTER_CRITICAL(&s_clip_lock);
+    int16_t *pcm = s_clip;
+    size_t n = s_clip_n;
+    bool chime = s_clip_chime;
+    s_clip = NULL;
+    s_clip_n = 0;
+    portEXIT_CRITICAL(&s_clip_lock);
+    if (!pcm) {
+        return;
+    }
+    muse_wakeword_set_playback(true);
+    if (chime) {
+        muse_audio_notify();
+    }
+    for (size_t i = 0; i < n; i += MUSE_AUDIO_CHUNK) {
+        muse_audio_write(pcm + i, n - i < MUSE_AUDIO_CHUNK ? n - i : MUSE_AUDIO_CHUNK);
+    }
+    muse_audio_write_end();
+    muse_wakeword_set_playback(false);
+    if (pcm != s_clip_none) {
+        free(pcm);
+    }
 }
 
 static void pre_reset(void)
@@ -2630,7 +2663,7 @@ static void voice_task(void *arg)
              * does the wake word opt-in. Not muse_wakeword_listening(): it
              * reads false while resting, and briefly after a reply until the
              * wake task applies playback off. */
-            bool rest = asleep && battery && !s_chirp && !s_mp3test && !s_loopback && !s_prompt_n && !client_playing() &&
+            bool rest = asleep && battery && !s_chirp && !s_mp3test && !s_loopback && !s_prompt_n && !s_clip && !client_playing() &&
                         !muse_wakeword_enabled();
 #if HOLD_NOTES
             /* A press goes first: send_held() leaves it queued and returns
@@ -2662,11 +2695,15 @@ static void voice_task(void *arg)
                 muse_state_wait_awake(s_waiting ? HELD_POLL_MS : REST_BACKSTOP_MS);
                 continue;
             }
-            if (s_chirp || s_mp3test || s_loopback || s_prompt_n) {
+            if (s_chirp || s_mp3test || s_loopback || s_prompt_n || s_clip) {
                 claim_audio(true);
             }
             if (s_prompt_n) {
                 play_prompts();
+                pre_reset();
+            }
+            if (s_clip) {
+                play_clip();
                 pre_reset();
             }
             if (s_chirp) {
@@ -3048,6 +3085,25 @@ bool muse_prompts_say(const int8_t *ids, int n)
     portEXIT_CRITICAL(&s_prompt_lock);
     muse_state_nudge();
     return true;
+}
+
+bool muse_voice_play_clip(int16_t *pcm, size_t n, bool chime)
+{
+    if (!pcm && !chime) {
+        return false;
+    }
+    portENTER_CRITICAL(&s_clip_lock);
+    bool busy = s_clip != NULL;
+    if (!busy) {
+        s_clip = pcm ? pcm : s_clip_none;
+        s_clip_n = pcm ? n : 0;
+        s_clip_chime = chime;
+    }
+    portEXIT_CRITICAL(&s_clip_lock);
+    if (!busy) {
+        muse_state_nudge();
+    }
+    return !busy;
 }
 
 void muse_voice_request_mp3test(void)
