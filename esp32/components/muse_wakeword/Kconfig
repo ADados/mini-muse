@@ -61,6 +61,36 @@ menu "Muse wake word"
             with the e-paper (FreeInk) UI, which has no wake word
             controls.
 
+    choice MUSE_WAKEWORD_MODEL
+        prompt "Wake phrase"
+        default MUSE_WAKEWORD_MODEL_HEY_MUSE
+        depends on MUSE_WAKEWORD_ENABLE
+        help
+            Which wake word model the firmware embeds. Both are the same
+            streaming network (microWakeWord's MixedNet, int8, run by
+            ExecuTorch's ESP-NN delegate) with the same front end and
+            runner contract (ww_model.h); they differ in their weights and
+            the detector's cutoffs (ww_detector.c, from the model's
+            sidecar JSON in models/).
+
+        config MUSE_WAKEWORD_MODEL_HEY_MUSE
+            bool "Hey Muse (models/hey_muse.pte)"
+
+        config MUSE_WAKEWORD_MODEL_HEY_HUDHUD
+            bool "Hey Hudhud (models/hey_hudhud.pte)"
+            help
+                "Hey Hudhud" (said "hey hood-hood", Arabic هدهد), trained
+                on this machine from Piper text-to-speech voices, including
+                Arabic-accented English and Arabic ones; models/HEY_HUDHUD.md
+                is its model card and training/hey_hudhud/ (repository root)
+                rebuilds it.
+    endchoice
+
+    config MUSE_WAKEWORD_PHRASE
+        string
+        default "Hey Hudhud" if MUSE_WAKEWORD_MODEL_HEY_HUDHUD
+        default "Hey Muse"
+
     choice MUSE_WAKEWORD_SENSITIVITY
         prompt "Wake word sensitivity"
         default MUSE_WAKEWORD_SENSITIVITY_DEFAULT
@@ -68,7 +98,8 @@ menu "Muse wake word"
         help
             The detector's cutoff on the mean of the model's last five
             wake probabilities (ww_detector.c): Low 0.26, Default 0.22,
-            High 0.13. Measured on a held-out test set of synthetic
+            High 0.13 for Hey Muse (models/HEY_HUDHUD.md has Hey Hudhud's).
+            Measured on a held-out test set of synthetic
             speech (text-to-speech voices the model never trained on,
             in quiet, noise, music, TV and reverberation) and 23.5 hours
             of real non-wake audio: Low about 0.3 false wakes an hour

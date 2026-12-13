@@ -570,7 +570,7 @@ ww_runner_t *ww_runner_create(const ww_config_t *cfg)
     }
     clear_stream(r);
     r->ready = true;
-    WW_LOGI("Hey Muse runner ready: model %u B, method arena %u B, cutoff %.2f", (unsigned)r->pte_len,
+    WW_LOGI(CONFIG_MUSE_WAKEWORD_PHRASE " runner ready: model %u B, method arena %u B, cutoff %.2f", (unsigned)r->pte_len,
             (unsigned)r->arena_bytes, (double)r->detector.cutoff);
 #ifdef ESP_PLATFORM
     log_heap();

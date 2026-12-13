@@ -16,10 +16,27 @@
 
 #include "ww_detector.h"
 
+#ifdef ESP_PLATFORM
+#include "sdkconfig.h"   /* CONFIG_MUSE_WAKEWORD_MODEL_*: host builds pass it with -D */
+#endif
+
 #include <string.h>
 
 float ww_detector_cutoff(ww_sensitivity_t sensitivity)
 {
+#if CONFIG_MUSE_WAKEWORD_MODEL_HEY_HUDHUD
+    /* models/hey_hudhud.json */
+    switch (sensitivity) {
+    case WW_SENSITIVITY_LOW:
+        return WW_HUDHUD_CUTOFF_LOW;
+    case WW_SENSITIVITY_HIGH:
+        return WW_HUDHUD_CUTOFF_HIGH;
+    case WW_SENSITIVITY_DEFAULT:
+    default:
+        return WW_HUDHUD_CUTOFF_DEFAULT;
+    }
+#else
+    /* models/hey_muse.json */
     switch (sensitivity) {
     case WW_SENSITIVITY_LOW:
         return 0.26f;
@@ -29,6 +46,7 @@ float ww_detector_cutoff(ww_sensitivity_t sensitivity)
     default:
         return 0.22f;
     }
+#endif
 }
 
 void ww_detector_init(ww_detector_t *detector, ww_sensitivity_t sensitivity)

@@ -47,8 +47,11 @@ CONFIG_ESP_WIFI_STATIC_TX_BUFFER_NUM=8
 
 # Wake word builds (MUSE_WAKEWORD=1): this board's mics are quiet (speech at
 # 30 dB gain comes in near -44 dBFS, the room near -72), so speech after
-# "Hey Muse" counts from 128 RMS (about -48 dBFS) instead of 512, and a
+# the wake word counts from 128 RMS (about -48 dBFS) instead of 512, and a
 # pause of up to 4 s after the wake word is allowed.
+# The wake phrase is "Hey Hudhud" (said "hey hood-hood"), trained for this
+# speaker: components/muse_wakeword/models/HEY_HUDHUD.md.
+CONFIG_MUSE_WAKEWORD_MODEL_HEY_HUDHUD=y
 CONFIG_MUSE_WAKEWORD_SPEECH_RMS=128
 CONFIG_MUSE_WAKEWORD_START_TIMEOUT_MS=4000
 # After each reply, keep listening 5 s for a follow-up question, no wake word.

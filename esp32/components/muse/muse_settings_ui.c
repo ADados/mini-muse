@@ -1998,7 +1998,7 @@ static void build_sound_page(lv_obj_t *tile)
 
 #if CONFIG_MUSE_WAKEWORD_ENABLE
     s_wake_sw = switch_row(list, "Wake word", muse_wakeword_enabled(), on_wake_sw);
-    note(list, "Listens for \"Hey Muse\" so you can start a voice note without holding the talk button.");
+    note(list, "Listens for \"" CONFIG_MUSE_WAKEWORD_PHRASE "\" so you can start a voice note without holding the talk button.");
 #endif
 #if CONFIG_MUSE_PHOTO_NOTES
     switch_row(list, "Photo with voice notes", muse_settings_photo_notes(), on_photo_sw);

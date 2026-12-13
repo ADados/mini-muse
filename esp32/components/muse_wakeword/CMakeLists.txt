@@ -29,7 +29,13 @@ if(CONFIG_MUSE_WAKEWORD_ENABLE)
     # Not EMBED_FILES: its generated asm has no alignment directive,
     # and ExecuTorch Program::load requires aligned program data.
     # hey_muse_pte.S.in embeds the model 16-aligned in flash instead.
-    set(HEY_MUSE_PTE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/models/hey_muse.pte")
+    # The wake phrase's model (Kconfig MUSE_WAKEWORD_MODEL); every model
+    # keeps ww_model.h's contract, so only the file changes.
+    if(CONFIG_MUSE_WAKEWORD_MODEL_HEY_HUDHUD)
+        set(HEY_MUSE_PTE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/models/hey_hudhud.pte")
+    else()
+        set(HEY_MUSE_PTE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/models/hey_muse.pte")
+    endif()
     file(SIZE "${HEY_MUSE_PTE_PATH}" HEY_MUSE_PTE_LEN)
     configure_file(hey_muse_pte.S.in "${CMAKE_CURRENT_BINARY_DIR}/hey_muse_pte.S" @ONLY)
     set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/hey_muse_pte.S"

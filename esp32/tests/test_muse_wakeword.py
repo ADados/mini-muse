@@ -388,9 +388,13 @@ class WakeWordFirmwareContract(unittest.TestCase):
     no remote command or bench key turns listening on, and the opt-in
     defaults off. Behaviour is the other classes' job."""
 
+    MODEL = 'hey_muse'
+    ATTRIBUTION = ('models/ATTRIBUTION.md', ('LibriTTS', 'LibriSpeech', 'AMI', 'VoxPopuli', 'MUSAN',
+                                             'Kevin MacLeod'))
+
     def test_model_sidecar_matches_the_binary_and_the_code(self):
-        sidecar = json.loads((WW / 'models/hey_muse.json').read_text())
-        pte = WW / 'models/hey_muse.pte'
+        sidecar = json.loads((WW / f'models/{self.MODEL}.json').read_text())
+        pte = WW / f'models/{self.MODEL}.pte'
         self.assertEqual(sidecar['pte_size'], pte.stat().st_size)
         self.assertEqual(sidecar['pte_sha256'], hashlib.sha256(pte.read_bytes()).hexdigest())
         model_h = (WW / 'ww_model.h').read_text()
@@ -419,8 +423,8 @@ class WakeWordFirmwareContract(unittest.TestCase):
         for text in ('window.size_ms = %d' % fe['window_ms'], 'window.step_size_ms = %d' % fe['step_ms']):
             self.assertIn(text, frontend)
         # Training data attribution ships with the binary.
-        attribution = (WW / 'models/ATTRIBUTION.md').read_text()
-        for source in ('LibriTTS', 'LibriSpeech', 'AMI', 'VoxPopuli', 'MUSAN', 'Kevin MacLeod'):
+        attribution = (WW / self.ATTRIBUTION[0]).read_text()
+        for source in self.ATTRIBUTION[1]:
             self.assertIn(source, attribution)
 
     def test_muse_can_only_turn_listening_off(self):
@@ -502,6 +506,9 @@ def detector_model(probs, cutoff):
 class WakeWordDetector(unittest.TestCase):
     """ww_detector.c against detector_model() on scripted probabilities."""
 
+    MODEL = 'hey_muse'
+    DEFINES = []
+
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
@@ -511,7 +518,7 @@ class WakeWordDetector(unittest.TestCase):
         cls.binary = Path(cls.tmp.name) / 'detector'
         cc = shlex.split(os.environ.get('CC', 'cc'))
         result = subprocess.run(
-            [*cc, '-std=gnu11', '-Wall', '-Wextra', '-Werror', *SANITIZE,
+            [*cc, '-std=gnu11', '-Wall', '-Wextra', '-Werror', *SANITIZE, *cls.DEFINES,
              '-I', str(WW), '-I', str(WW / 'include'), str(harness),
              str(WW / 'ww_detector.c'), '-o', str(cls.binary)],
             capture_output=True, text=True)
@@ -526,7 +533,7 @@ class WakeWordDetector(unittest.TestCase):
         return float(out[1]), [int(x) for x in out[2:]]
 
     def test_cutoffs_follow_the_sensitivity_and_the_sidecar(self):
-        cutoffs = json.loads((WW / 'models/hey_muse.json').read_text())['detector']['cutoffs']
+        cutoffs = json.loads((WW / f'models/{self.MODEL}.json').read_text())['detector']['cutoffs']
         for name in ('low', 'default', 'high'):
             cutoff, _ = self.run_detector([], name)
             self.assertAlmostEqual(cutoff, cutoffs[name], places=6)
@@ -557,7 +564,9 @@ class WakeWordDetector(unittest.TestCase):
             state = (1103515245 * state + 12345) & 0x7fffffff
             probs.append(((state >> 8) % 257) / 256.0)   # output steps are 1/256
         lines = ['%.8f' % p for p in probs]
-        for name, cutoff in (('low', 0.26), ('default', 0.22), ('high', 0.13)):
+        cutoffs = json.loads((WW / f'models/{self.MODEL}.json').read_text())['detector']['cutoffs']
+        for name in ('low', 'default', 'high'):
+            cutoff = cutoffs[name]
             _, fired = self.run_detector(lines, name)
             self.assertEqual(fired, detector_model([float(x) for x in lines], cutoff))
 
@@ -773,6 +782,11 @@ class WakeWordRunner(unittest.TestCase):
     the same pinned registry components as the firmware, with the stand-ins
     in components/muse_wakeword/host/."""
 
+    MODEL = 'hey_muse'
+    DEFINES = []
+    PROBABILITIES_SHA256 = SYNTHETIC_PROBABILITIES_SHA256
+    COUNT_LINE = 'count 290 wakes 0 ok 1'
+
     @classmethod
     def setUpClass(cls):
         deps = wake_word_deps()
@@ -811,10 +825,10 @@ class WakeWordRunner(unittest.TestCase):
             jobs.append((cc, ['-std=gnu11', '-w', '-I', str(mf / 'include'), '-I', str(mf / 'src')], src))
         strict = ['-Wall', '-Wextra', '-Werror']
         jobs.append((cc, ['-std=gnu11', *strict, '-ffp-contract=off', *ww_inc], WW / 'ww_frontend.c'))
-        jobs.append((cc, ['-std=gnu11', *strict, *ww_inc], WW / 'ww_detector.c'))
+        jobs.append((cc, ['-std=gnu11', *strict, *cls.DEFINES, *ww_inc], WW / 'ww_detector.c'))
         et_system = ['-isystem', str(et / 'include')]
         jobs.append((cxx, cxx_flags + [*strict, *ww_inc, *et_system, *et_defs], WW / 'ww_runner_espnn.cpp'))
-        pte = WW / 'models/hey_muse.pte'
+        pte = WW / f'models/{cls.MODEL}.pte'
         asm = tmp / 'hey_muse_pte.S'
         asm_text = ((WW / 'hey_muse_pte.S.in').read_text()
                     .replace('@HEY_MUSE_PTE_PATH@', str(pte))
@@ -981,8 +995,8 @@ int main() {
         for chunk in (320, 1, 7, 999, 16000):
             out = self.run_mode('digest', self.speech, chunk)
             self.assertEqual(hashlib.sha256(bytes.fromhex(out[0])).hexdigest(),
-                             SYNTHETIC_PROBABILITIES_SHA256, chunk)
-            self.assertEqual(out[1], 'count 290 wakes 0 ok 1')
+                             self.PROBABILITIES_SHA256, chunk)
+            self.assertEqual(out[1], self.COUNT_LINE)
 
     def test_reset_starts_the_stream_over(self):
         first, second = self.run_mode('reset', self.speech)[:2]
@@ -994,7 +1008,7 @@ int main() {
         out = self.run_mode('gates', self.speech)
         self.assertEqual(out[0], 'muted 0')
         self.assertEqual(hashlib.sha256(bytes.fromhex(out[1])).hexdigest(),
-                         SYNTHETIC_PROBABILITIES_SHA256)
+                         self.PROBABILITIES_SHA256)
         self.assertEqual(out[2], 'null 1')
 
     def test_feed_and_reset_never_allocate(self):
@@ -1010,7 +1024,7 @@ int main() {
         return path
 
     def test_the_model_also_loads_from_a_file(self):
-        model = (WW / 'models/hey_muse.pte').read_bytes()
+        model = (WW / f'models/{self.MODEL}.pte').read_bytes()
         self.assertEqual(self.run_mode('model', self.model_file(model))[0], 'model 1')
 
     def test_a_model_planning_huge_buffers_is_refused_before_allocating(self):
@@ -1269,6 +1283,39 @@ class WakeWordHandoff(unittest.TestCase):
         out = self.run_mode()
         self.assertIn('lag 24 backlog 26 seed 50', out)   # a full tap behind: nothing lost
         self.assertIn('lag 0 backlog 2 seed 50', out)
+
+
+
+# The same checks for the "Hey Hudhud" model (Kconfig MUSE_WAKEWORD_MODEL_HEY_HUDHUD),
+# which keeps ww_model.h's contract and has its own weights and cutoffs.
+HUDHUD = ['-DCONFIG_MUSE_WAKEWORD_MODEL_HEY_HUDHUD=1']
+HUDHUD_SYNTHETIC_PROBABILITIES_SHA256 = '56e6c023fc121c34b81868927bd604d4b070f8649eeffc37ac28418a8d2c5cfa'
+
+
+class WakeWordFirmwareContractHeyHudhud(WakeWordFirmwareContract):
+    MODEL = 'hey_hudhud'
+    ATTRIBUTION = ('models/HEY_HUDHUD.md', ('Piper', 'LibriTTS-R', 'VCTK', 'L2-ARCTIC', 'CHiME-6',
+                                            'DiPCo', 'ESC-50', 'microWakeWord'))
+
+    def test_cutoff_defines_match_the_sidecar(self):
+        cutoffs = json.loads((WW / 'models/hey_hudhud.json').read_text())['detector']['cutoffs']
+        header = (WW / 'ww_detector.h').read_text()
+        for name in ('low', 'default', 'high'):
+            line = next(l for l in header.splitlines()
+                        if l.startswith('#define WW_HUDHUD_CUTOFF_' + name.upper() + ' '))
+            self.assertAlmostEqual(float(line.split()[2].rstrip('f')), cutoffs[name], places=6)
+
+
+class WakeWordDetectorHeyHudhud(WakeWordDetector):
+    MODEL = 'hey_hudhud'
+    DEFINES = HUDHUD
+
+
+class WakeWordRunnerHeyHudhud(WakeWordRunner):
+    MODEL = 'hey_hudhud'
+    DEFINES = HUDHUD
+    PROBABILITIES_SHA256 = HUDHUD_SYNTHETIC_PROBABILITIES_SHA256
+    COUNT_LINE = 'count 290 wakes 2 ok 1'
 
 
 if __name__ == '__main__':

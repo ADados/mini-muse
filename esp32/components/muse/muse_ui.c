@@ -1934,7 +1934,7 @@ static void on_volume_swipe(lv_event_t *e)
  * wake word then compile this file exactly as before (assert() records its
  * line number). */
 #include "muse_wakeword_glue.h"
-static lv_obj_t *s_listen_icon;   /* status line: "Hey Muse" listening is on */
+static lv_obj_t *s_listen_icon;   /* status line: wake word listening is on */
 static int s_shown_listen = -1;   /* 0 hidden, 1 on but paused, 2 listening */
 #endif
 

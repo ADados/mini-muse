@@ -33,10 +33,14 @@ extern "C" {
  * window and ignores 2 s of inferences. Pure state machine, no allocation
  * or platform calls, so host tests pin it directly.
  *
- * Cutoffs, from models/hey_muse.json:
- *   Low 0.26 (fewest false wakes), Default 0.22, High 0.13 (easiest to
- *   trigger).
+ * Cutoffs, from the model's sidecar: models/hey_muse.json, Low 0.26
+ * (fewest false wakes), Default 0.22, High 0.13 (easiest to trigger); with
+ * CONFIG_MUSE_WAKEWORD_MODEL_HEY_HUDHUD, models/hey_hudhud.json's below.
  */
+
+#define WW_HUDHUD_CUTOFF_LOW 0.78f
+#define WW_HUDHUD_CUTOFF_DEFAULT 0.73f
+#define WW_HUDHUD_CUTOFF_HIGH 0.50f
 
 #define WW_DETECTOR_WINDOW 5
 #define WW_DETECTOR_REFRACTORY_FRAMES 200   /* 2 s of 10 ms feature frames */

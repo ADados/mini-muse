@@ -1,0 +1,189 @@
+{
+  "schema_version": 2,
+  "model": "Hey Hudhud streaming MixedNet (microWakeWord architecture), int8",
+  "wake_phrase": "Hey Hudhud",
+  "pronunciation": "hey hood-hood (Arabic هدهد)",
+  "pte_sha256": "70ce9f8251e5286db0e5e920b31465a95f27a54cda45a48693a05f7a3fe5073b",
+  "pte_size": 40916,
+  "format": "ExecuTorch program, one ESP-NN delegate call (EspNNBackend), no CPU operators; graph inputs and outputs not memory planned",
+  "executorch": {
+    "version": "1.6.0.dev20261112",
+    "esp_idf_component": "pytorch/executorch==1.6.0-dev.20261112"
+  },
+  "architecture": {
+    "first_conv_filters": 24,
+    "first_conv_kernel_size": 5,
+    "stride": 3,
+    "pointwise_filters": [
+      32,
+      32,
+      32,
+      32
+    ],
+    "mixconv_kernel_sizes": [
+      [
+        5
+      ],
+      [
+        7,
+        11
+      ],
+      [
+        9,
+        15
+      ],
+      [
+        23
+      ]
+    ],
+    "residual_connection": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "window_frames": 203,
+    "final_frames": 17,
+    "parameters": 11089
+  },
+  "frontend": {
+    "implementation": "TensorFlow Lite Micro microfrontend (esphome/esp-micro-speech-features 1.2.3; pymicro-features in training)",
+    "sample_rate": 16000,
+    "window_ms": 30,
+    "step_ms": 10,
+    "channels": 40,
+    "lower_band_limit_hz": 125.0,
+    "upper_band_limit_hz": 7500.0,
+    "feature": "uint16 * 0.0390625"
+  },
+  "input": {
+    "shape": [
+      1,
+      40,
+      3,
+      1
+    ],
+    "dtype": "int8",
+    "scale": 0.10196078568696976,
+    "zero_point": -128,
+    "layout": "channel c of feature frame f (oldest first) at index c * 3 + f",
+    "quantization": "clamp(lrintf(feature / scale) + zero_point, -128, 127)"
+  },
+  "output": {
+    "shape": [
+      1,
+      1
+    ],
+    "dtype": "int8",
+    "scale": 0.00390625,
+    "zero_point": -128,
+    "probability": "(q - zero_point) * scale"
+  },
+  "state": [
+    {
+      "shape": [
+        1,
+        40,
+        2,
+        1
+      ],
+      "dtype": "int8",
+      "scale": 0.10196078568696976,
+      "zero_point": -128
+    },
+    {
+      "shape": [
+        1,
+        24,
+        4,
+        1
+      ],
+      "dtype": "int8",
+      "scale": 1.4667444229125977,
+      "zero_point": -128
+    },
+    {
+      "shape": [
+        1,
+        32,
+        10,
+        1
+      ],
+      "dtype": "int8",
+      "scale": 0.024967476725578308,
+      "zero_point": -128
+    },
+    {
+      "shape": [
+        1,
+        32,
+        14,
+        1
+      ],
+      "dtype": "int8",
+      "scale": 0.028995295986533165,
+      "zero_point": -128
+    },
+    {
+      "shape": [
+        1,
+        32,
+        22,
+        1
+      ],
+      "dtype": "int8",
+      "scale": 0.03962928429245949,
+      "zero_point": -128
+    },
+    {
+      "shape": [
+        1,
+        32,
+        16,
+        1
+      ],
+      "dtype": "int8",
+      "scale": 0.01830100454390049,
+      "zero_point": -128
+    }
+  ],
+  "state_bytes": 2160,
+  "state_contract": "each state's output has its input's qparams; pass it back as the next inference's input; initial value is its zero point (float 0)",
+  "detector": {
+    "window": 5,
+    "rule": "fire when the mean of the last 5 probabilities is above the cutoff; the window must be full",
+    "refractory_s": 2.0,
+    "cutoffs": {
+      "low": 0.78,
+      "default": 0.73,
+      "high": 0.5
+    }
+  },
+  "evaluation": {
+    "positives": "1280 synthetic clips from Piper voices held out of training (en_US-ryan-high, en_GB-semaine-medium, ar_JO-kareem-low), with reverb, noise, babble and levels from -55 to -18 dBFS; a hit is a detection within -150..+600 ms of the phrase end",
+    "negatives_hours": 15.01,
+    "negatives": "DiPCo and CHiME-6 dev dinner-party recordings (microWakeWord's held-out ambient sets)",
+    "by_sensitivity": {
+      "low": {
+        "cutoff": 0.78,
+        "recall_percent": 62.7,
+        "false_wakes_per_hour": 0.2,
+        "near_miss_accepts_percent": 4.1
+      },
+      "default": {
+        "cutoff": 0.73,
+        "recall_percent": 65.5,
+        "false_wakes_per_hour": 0.47,
+        "near_miss_accepts_percent": 4.9
+      },
+      "high": {
+        "cutoff": 0.5,
+        "recall_percent": 76.1,
+        "false_wakes_per_hour": 1.47,
+        "near_miss_accepts_percent": 7.7
+      }
+    },
+    "real_voices": "not measured"
+  },
+  "training_data": "see HEY_HUDHUD.md"
+}

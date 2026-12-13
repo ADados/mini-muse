@@ -2353,7 +2353,7 @@ static char *build_register_json(void) {
 
 #if CONFIG_MUSE_WAKEWORD_ENABLE
     add_command(commands, "wakeword.disable",
-                "Turn off hands-free \"Hey Muse\" listening at once, ending any "
+                "Turn off hands-free \"" CONFIG_MUSE_WAKEWORD_PHRASE "\" listening at once, ending any "
                 "hands-free voice note in progress. Only someone at the device "
                 "can turn it back on. Kept across restarts. Returns enabled and "
                 "listening (both false).",
