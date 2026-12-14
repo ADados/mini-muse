@@ -80,6 +80,14 @@ void muse_voice_request_chirp(void);
 /* Runs muse_audio_loopback_test() at the current volume (when idle); results go to the log. */
 void muse_voice_request_loopback(void);
 
+/*
+ * Plays n mono samples at MUSE_AUDIO_RATE once the voice task is free (a
+ * spoken notification, main/notify_check.h), after the two-note "ping" when
+ * chime is set; pcm may be NULL for the ping alone. Takes pcm (heap, freed
+ * after playing) only when it returns true; false while another clip waits.
+ */
+bool muse_voice_play_clip(int16_t *pcm, size_t n, bool chime);
+
 /* Bench test: decodes and plays a built-in MP3 reply. */
 void muse_voice_request_mp3test(void);
 

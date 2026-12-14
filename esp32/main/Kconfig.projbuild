@@ -171,6 +171,29 @@ menu "ESP32 Device SDK"
         range 1 168
         default 6
 
+    config MUSE_NOTIFY_CHECK
+        bool "Spoken notifications from the owner's website"
+        depends on MUSE_ENABLED
+        default n
+        help
+            The device POSTs its status (battery, Wi-Fi, firmware) as JSON
+            to an https address every MUSE_NOTIFY_CHECK_SECS and plays the
+            notifications the answer lists (MP3 or WAV audio, after a short
+            chime) once idle (main/notify_check.h). Set the address with
+            >notify.url=https://... and the site's device key with
+            >notify.key=...
+
+    config MUSE_NOTIFY_URL
+        string "Address to poll for notifications (https)"
+        depends on MUSE_NOTIFY_CHECK
+        default ""
+
+    config MUSE_NOTIFY_CHECK_SECS
+        int "Seconds between notification checks"
+        depends on MUSE_NOTIFY_CHECK
+        range 15 3600
+        default 60
+
     config HOMEHUB_OTA_ENABLED
         bool "Enable OTA firmware updates"
         default n

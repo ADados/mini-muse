@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include "notify_check.h"
 #include "update_check.h"
 #include "muse_restart.h"
 #include "muse_bootguard.h"
@@ -957,6 +958,7 @@ void muse_glue_start(void) {
 #endif
     muse_input_set_safe_console_hook(glue_link_console);
     update_check_start();   // firmware updates from the owner's website (update_check.h)
+    notify_check_start();   // spoken notifications from the owner's website (notify_check.h)
 #if CONFIG_MUSE_GADGET_BLE_AUDIO
     muse_input_set_press_hook(glue_press);   // a press the gadget itself detected opens start_mic
 #endif
@@ -1015,6 +1017,8 @@ void muse_glue_storage_ready(void) {
 static bool glue_console_command(const char *line) {
     // Updates from the owner's website (update_check.h).
     if (update_check_console(line)) return true;
+    // Spoken notifications and the battery reading (notify_check.h).
+    if (notify_check_console(line)) return true;
 #if CONFIG_MUSE_GADGET_BLE_SESSION
     // One link.heartbeat on the device session; the answer is on mg.session.
     if (!strcmp(line, "session.ping")) {
