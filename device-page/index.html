@@ -306,6 +306,7 @@ limitations under the License.
           <tr><th>Speaker</th><td id="ble-name"></td></tr>
           <tr><th>Firmware</th><td id="ble-fw"></td></tr>
           <tr><th>Wi-Fi</th><td id="ble-wifi"></td></tr>
+          <tr><th>Muse token</th><td id="ble-token"></td></tr>
         </tbody></table>
         <form id="ble-wifi-form" class="settings-grid" autocomplete="off">
           <label for="ble-ssid">Wi-Fi network</label>
@@ -320,7 +321,16 @@ limitations under the License.
           <label for="ble-volume">Volume</label>
           <div class="control"><input id="ble-volume" type="range" min="0" max="100" step="1"> <output id="ble-volume-out"></output></div>
         </form>
-        <p class="note">Wi-Fi changes work for 10 minutes after the double-press. The Muse token is never sent over Bluetooth: set it over USB above.</p>
+        <form id="ble-token-form" class="settings-grid" autocomplete="off">
+          <label for="ble-token-input">Muse SDK token</label>
+          <div class="control"><input id="ble-token-input" type="password" maxlength="48" placeholder="mgst_..." spellcheck="false"></div>
+          <span></span>
+          <div class="button-row">
+            <button type="submit" class="button">Send token to the speaker</button>
+          </div>
+        </form>
+        <p class="note">The token comes from gadgets.muse.ai (Account &gt; SDK tokens). The speaker needs it before it can be added in the Muse app, and it restarts once to use it. It's sent over the encrypted Bluetooth link and is never read back.</p>
+        <p class="note">Wi-Fi and token changes work for 10 minutes after the double-press (any time on a speaker that isn't set up yet).</p>
         <div class="button-row"><button id="ble-refresh" type="button" class="button secondary">Read status again</button></div>
       </div>
       <p id="ble-status" class="status"></p>

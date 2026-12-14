@@ -7,8 +7,11 @@
 //   status  4d757365-0003-...  read: a JSON blob; notify: "<cmd>: <result>"
 // Both need a bond made with a passkey. The speaker has no screen, so it reads
 // the six-digit code aloud; the computer asks for it.
-// Wi-Fi writes are taken only within 10 minutes of turning Bluetooth setup on
-// (double-press KEY2). The Muse account token is never set over Bluetooth.
+// Wi-Fi and SDK token writes are taken only within 10 minutes of turning
+// Bluetooth setup on (double-press KEY2), or any time before the speaker is
+// set up. The token is write-only: the status says only whether one is stored.
+
+import { isSdkToken } from "./sdk-token.js";
 
 const uuid = (n) => `4d757365-000${n}-4000-8000-6a6f6c6c7900`;
 const SERVICE = uuid(1), COMMAND = uuid(2), STATUS = uuid(3);
@@ -33,6 +36,8 @@ function show(info) {
   $("ble-wifi").textContent = w.state === "connected"
     ? `Connected to ${w.ssid} (${w.ip}, signal ${w.rssi} dBm)`
     : `${(w.state || "unknown").replace("_", " ")}${w.ssid ? ` (${w.ssid})` : ""}`;
+  $("ble-token").textContent = info.sdk_token === undefined ? "unknown (older firmware)"
+    : info.sdk_token ? "Set" : "Not set: send it below";
   $("ble-volume").value = info.volume ?? 0;
   $("ble-volume-out").textContent = info.volume ?? "";
 }
@@ -110,6 +115,16 @@ async function setWifi(event) {
   say("Still joining. Read the status again in a moment.");
 }
 
+async function setToken(event) {
+  event.preventDefault();
+  const token = $("ble-token-input").value.trim();
+  if (!isSdkToken(token)) return say("That isn't an SDK token. It starts with mgst_ and is 48 characters long.", "error");
+  say("Sending the token...");
+  await send(`sdk_token=${token}`);
+  $("ble-token-input").value = "";
+  say("Token stored. The speaker restarts now; add it in the Muse app once it's back.", "ok");
+}
+
 function guard(fn) {
   return async (event) => {
     try {
@@ -118,6 +133,8 @@ function guard(fn) {
       const text = String(err?.message || err);
       if (/locked/.test(text)) {
         say("The speaker is locked. Double-press KEY2 (it says \"Bluetooth setup is on\"), then try again within 10 minutes.", "error");
+      } else if (/not in this build/.test(text)) {
+        say("This speaker's firmware can't take settings like this over Bluetooth. Update it first.", "error");
       } else if (/cancel/i.test(text) || err?.name === "NotFoundError") {
         say("");
       } else if (/authentic|security|pair/i.test(text)) {
@@ -140,6 +157,7 @@ export function initBleSettings() {
     await connect();
   }));
   $("ble-wifi-form").addEventListener("submit", guard(setWifi));
+  $("ble-token-form").addEventListener("submit", guard(setToken));
   $("ble-refresh").addEventListener("click", guard(async () => { show(await readStatus()); say("Updated.", "ok"); }));
   $("ble-volume").addEventListener("input", () => { $("ble-volume-out").textContent = $("ble-volume").value; });
   $("ble-volume").addEventListener("change", guard(async () => {
