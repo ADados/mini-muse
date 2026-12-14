@@ -49,7 +49,7 @@ int main(int argc, char **argv)
 """
 
 WIN = 10 * 60 * 1000 * 1000
-PROVISIONING = ["wifi.ssid", "wifi.pass", "wifi.connect", "wifi.forget", "hatch.host", "hatch.vm", "hatch.token",
+PROVISIONING = ["wifi.ssid", "wifi.pass", "wifi.connect", "wifi.forget", "hatch.host", "hatch.vm", "hatch.token", "sdk_token",
                 "hatch.token+"]
 
 

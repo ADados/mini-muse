@@ -1129,6 +1129,18 @@ config MUSE_BLE_WIFI_WRITES
         within the 10 minutes after the user turns Phone setup on. The Muse
         account (hatch.*) stays off Bluetooth.
 
+config MUSE_BLE_TOKEN_WRITES
+    bool "Set the maker's SDK token over Bluetooth (Phone setup)"
+    depends on MUSE_BLE_WIFI_WRITES
+    default y if MUSE_BOARD_WAVESHARE_S3_AUDIO
+    default n
+    help
+        Lets the Bluetooth settings service take sdk_token=mgst_... in a
+        release build, under the same rules as the Wi-Fi writes: a
+        passkey-authenticated Secure Connections bond, and once the gadget
+        is set up only within the Phone setup window. The token is never
+        read back. The gadget restarts to use it.
+
 config MUSE_SIDE_CHAT
     bool "Keep the gadget's conversations in their own Muse side chat"
     default y if MUSE_BOARD_WAVESHARE_S3_AUDIO

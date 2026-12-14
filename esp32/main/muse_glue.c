@@ -1198,3 +1198,25 @@ const char *muse_voice_call_device_id(void) {
 const char *muse_chat_node_id(void) {
     return identity_node_id();
 }
+
+/* The maker's SDK token over Bluetooth (CONFIG_MUSE_BLE_TOKEN_WRITES, muse_ble.c checks the bond and the window).
+ * Like >sdk_token= on the USB console: validate, store, restart to use it. */
+bool muse_ble_sdk_token_present(void)
+{
+    return identity_sdk_token() != NULL;
+}
+
+const char *muse_ble_sdk_token_set(const char *token)
+{
+#if CONFIG_MUSE_BLE_TOKEN_WRITES
+    if (!identity_sdk_token_valid(token)) return "error: not an SDK token";
+    if (!identity_set_sdk_token(token)) return "error: storage";
+    char fp[TOKEN_FP_TEXT_LEN];
+    ESP_LOGI(TAG, "stored the SDK token from Bluetooth (%s), restarting to use it", token_fp_text(token, fp));
+    muse_restart_soon_after(MUSE_RESTART_SETUP, 1500);   /* time for the answer to be notified */
+    return "ok";
+#else
+    (void)token;
+    return "not in this build";
+#endif
+}

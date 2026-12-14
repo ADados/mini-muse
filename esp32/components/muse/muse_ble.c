@@ -82,6 +82,19 @@ static void json_str(char *out, size_t len, const char *s)
     out[o] = '\0';
 }
 
+/* The maker's SDK token (the app's identity.c): main overrides these. Weak, so
+ * builds without the glue still link; they report no token and refuse writes. */
+__attribute__((weak)) bool muse_ble_sdk_token_present(void)
+{
+    return false;
+}
+
+__attribute__((weak)) const char *muse_ble_sdk_token_set(const char *token)
+{
+    (void)token;
+    return "not in this build";
+}
+
 static int build_status(char *out, size_t len)
 {
     muse_wifi_status_t w;
@@ -103,13 +116,13 @@ static int build_status(char *out, size_t len)
                     "{\"name\":\"%s\",\"fw\":\"%s\",\"battery\":%d,"
                     "\"wifi\":{\"on\":%s,\"state\":\"%s\",\"ssid\":\"%s\",\"ip\":\"%s\",\"rssi\":%d},"
                     "\"hatch\":{\"host\":\"%s\",\"vm\":\"%s\",\"token\":%s,\"state\":\"%s\"},"
-                    "\"link\":{\"paired\":%s,\"state\":\"%s\"},"
+                    "\"link\":{\"paired\":%s,\"state\":\"%s\"},\"sdk_token\":%s,"
                     "\"volume\":%d,\"speaker\":%s,\"mic_gain\":%d,\"brightness\":%d,\"sleep\":%d,\"last\":\"%s\"}",
                     s_name, esp_app_get_description()->version, p.battery_pct,
                     muse_settings_wifi_on() ? "true" : "false", wifi_state_name(w.state), ssid_e, w.ip, w.rssi,
                     host_e, vm_e, muse_settings_hatch_token_len() ? "true" : "false", muse_hatch_state_name(h.state),
                     muse_link_hatch_linked() ? "true" : "false", muse_link_state_name(muse_link_state()),
-                    muse_settings_volume(), muse_settings_speaker_on() ? "true" : "false",
+                    muse_ble_sdk_token_present() ? "true" : "false", muse_settings_volume(), muse_settings_speaker_on() ? "true" : "false",
                     muse_settings_mic_gain(), muse_settings_brightness(),
                     muse_settings_sleep_s(), last_e);
 }
@@ -191,12 +204,19 @@ static void run_command(char *cmd, muse_line_origin_t origin)
 #else
     bool wifi_writes = false;
 #endif
+#if CONFIG_MUSE_BLE_TOKEN_WRITES
+    /* And the maker's SDK token, which the Muse app takes from the gadget when it pairs: a gadget given away is set
+     * up without a USB cable. The same bond and window as Wi-Fi. */
+    if (!strcmp(cmd, "sdk_token")) wifi_writes = true;
+#endif
     if (wireless && !wifi_writes && !muse_ble_gate_in_build(cmd, test_build)) {
         res = "not in this build";   /* a release build: Wi-Fi and the account are set up in the Muse app */
     } else if (!part && wireless && !muse_ble_gate_allows(cmd, was_set_up, esp_timer_get_time(), s_window_until_us)) {
         /* Set up, so Wi-Fi and the account change over the air only from a window the user opens (Settings >
          * Bluetooth > Phone setup) or after Reset pairing. The wired console skips it. */
         res = "error: locked: turn on Phone setup, or reset pairing";
+    } else if (!strcmp(cmd, "sdk_token")) {
+        res = muse_ble_sdk_token_set(v);   /* restarts the gadget shortly after "ok" */
     } else if (!strcmp(cmd, "wifi.ssid")) {
         strlcpy(s_pending_ssid, v, sizeof(s_pending_ssid));
         s_pending_pass[0] = '\0';
