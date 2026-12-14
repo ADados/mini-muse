@@ -1141,6 +1141,18 @@ config MUSE_BLE_TOKEN_WRITES
         is set up only within the Phone setup window. The token is never
         read back. The gadget restarts to use it.
 
+config MUSE_BLE_OTA
+    bool "Install firmware over Bluetooth (Phone setup)"
+    depends on MUSE_BLE_WIFI_WRITES && HOMEHUB_OTA_ENABLED
+    default y if MUSE_BOARD_WAVESHARE_S3_AUDIO
+    default n
+    help
+        Lets the Bluetooth settings service receive a firmware image
+        (ota.begin, a data characteristic, ota.end) under the same rules as
+        the Wi-Fi writes. Only an image for this board, signed with the key
+        the running firmware was signed with, installs. Slower than a Wi-Fi
+        update (a couple of minutes), for a speaker that isn't online.
+
 config MUSE_SIDE_CHAT
     bool "Keep the gadget's conversations in their own Muse side chat"
     default y if MUSE_BOARD_WAVESHARE_S3_AUDIO

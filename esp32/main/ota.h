@@ -18,6 +18,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 typedef enum {
     OTA_RESULT_APPLIED,   // written + verified; device will reboot shortly
@@ -121,6 +122,9 @@ void ota_boot_run(bool (*join_network)(void));
 bool ota_verify_recorded_for_running(void);
 // Forgets the record, once the boot's health check has ended either way.
 void ota_verify_forget(void);
+// Records an image another path installed (the speaker's Bluetooth update,
+// ble_ota.c) the same way: its partition's address and ELF SHA-256.
+bool ota_verify_record(uint32_t address, const uint8_t elf_sha[32]);
 
 // Whether the running image is a PENDING_VERIFY install by the ESP-Mosaico's
 // Vibe Mode firmware, which accepts its own installs: the one image the

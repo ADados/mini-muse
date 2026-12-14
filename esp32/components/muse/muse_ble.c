@@ -52,6 +52,7 @@ void ble_store_config_init(void);
 static const ble_uuid128_t SVC_UUID = MUSE_UUID(0x01);
 static const ble_uuid128_t CMD_UUID = MUSE_UUID(0x02);
 static const ble_uuid128_t STATUS_UUID = MUSE_UUID(0x03);
+static const ble_uuid128_t OTA_UUID = MUSE_UUID(0x04);   /* firmware data (CONFIG_MUSE_BLE_OTA) */
 
 static uint16_t s_conn = BLE_HS_CONN_HANDLE_NONE;
 static uint16_t s_status_handle;
@@ -121,6 +122,27 @@ __attribute__((weak)) bool update_check_status(bool *url_set)
 {
     *url_set = false;
     return false;
+}
+
+void muse_ble_notify_line(const char *line);
+
+/* Firmware over this link (main/ble_ota.c): main overrides these. */
+__attribute__((weak)) const char *muse_ble_ota_command(const char *cmd, const char *v)
+{
+    (void)cmd;
+    (void)v;
+    return "not in this build";
+}
+
+__attribute__((weak)) const char *muse_ble_ota_data(const uint8_t *buf, size_t n)
+{
+    (void)buf;
+    (void)n;
+    return "not in this build";
+}
+
+__attribute__((weak)) void muse_ble_ota_disconnected(void)
+{
 }
 
 static int build_status(char *out, size_t len)
@@ -247,6 +269,8 @@ static void run_command(char *cmd, muse_line_origin_t origin)
     if (!strncmp(cmd, "notify.", 7)) wifi_writes = true;
     /* And where firmware updates come from (only images signed with the owner's key install). */
     if (!strncmp(cmd, "update.", 7)) wifi_writes = true;
+    /* And firmware itself (ble_ota.c: only this board's, signed with the owner's key). */
+    if (!strncmp(cmd, "ota.", 4)) wifi_writes = true;
 #endif
     if (wireless && !wifi_writes && !muse_ble_gate_in_build(cmd, test_build)) {
         res = "not in this build";   /* a release build: Wi-Fi and the account are set up in the Muse app */
@@ -254,6 +278,11 @@ static void run_command(char *cmd, muse_line_origin_t origin)
         /* Set up, so Wi-Fi and the account change over the air only from a window the user opens (Settings >
          * Bluetooth > Phone setup) or after Reset pairing. The wired console skips it. */
         res = "error: locked: turn on Phone setup, or reset pairing";
+    } else if (!strncmp(cmd, "ota.", 4)) {
+        res = muse_ble_ota_command(cmd, v);
+        if (!res) {
+            return;   /* ota.end: the answer follows once the image is checked */
+        }
     } else if (!strncmp(cmd, "update.", 7)) {
         const char *r = update_check_ble(cmd, v);
         res = r ? r : "not in this build";
@@ -336,6 +365,19 @@ static void run_command(char *cmd, muse_line_origin_t origin)
     }
 }
 
+/* A "<cmd>: <result>" line on the status characteristic, from another task (ble_ota.c). */
+void muse_ble_notify_line(const char *line)
+{
+    uint16_t conn = s_conn;
+    if (conn == BLE_HS_CONN_HANDLE_NONE) {
+        return;
+    }
+    struct os_mbuf *om = ble_hs_mbuf_from_flat(line, strlen(line));
+    if (om) {
+        ble_gatts_notify_custom(conn, s_status_handle, om);
+    }
+}
+
 void muse_ble_command(char *cmd, muse_line_origin_t origin)
 {
     run_command(cmd, origin);
@@ -366,6 +408,32 @@ static bool link_ok(uint16_t conn)
         return false;
     }
     return muse_ble_gate_link_ok(d.sec_state.encrypted, d.sec_state.authenticated, bond_is_sc(&d.peer_id_addr));
+}
+
+/* Firmware data (ble_ota.c): <u32 offset><bytes> per write, after ota.begin on the command characteristic. */
+static int on_ota_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt *ctxt, void *arg)
+{
+    (void)attr;
+    (void)arg;
+    if (ctxt->op != BLE_GATT_ACCESS_OP_WRITE_CHR) {
+        return BLE_ATT_ERR_UNLIKELY;
+    }
+    if (!link_ok(conn)) {
+        return BLE_ATT_ERR_INSUFFICIENT_AUTHEN;
+    }
+    static uint8_t buf[520];   /* the host task only: off its stack, which the flash write also uses */
+    uint16_t len = 0;
+    if (ble_hs_mbuf_to_flat(ctxt->om, buf, sizeof(buf), &len) != 0) {
+        return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+    }
+    const char *err = muse_ble_ota_data(buf, len);
+    if (err) {
+        char line[96];
+        snprintf(line, sizeof(line), "ota.data: %s", err);
+        muse_ble_notify_line(line);
+        return BLE_ATT_ERR_UNLIKELY;
+    }
+    return 0;
 }
 
 static int on_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt *ctxt, void *arg)
@@ -411,6 +479,12 @@ static const struct ble_gatt_svc_def SERVICES[] = {
                 .uuid = &CMD_UUID.u,
                 .access_cb = on_access,
                 .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_ENC | BLE_GATT_CHR_F_WRITE_AUTHEN,
+            },
+            {
+                .uuid = &OTA_UUID.u,
+                .access_cb = on_ota_access,
+                .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP | BLE_GATT_CHR_F_WRITE_ENC |
+                         BLE_GATT_CHR_F_WRITE_AUTHEN,
             },
             {
                 .uuid = &STATUS_UUID.u,
@@ -475,6 +549,7 @@ int muse_ble_gap_event(struct ble_gap_event *ev)
         s_passkey = 0;
         s_secure = false;
         s_token_parts = false;   /* a token's parts never span connections */
+        muse_ble_ota_disconnected();   /* an update never spans connections either */
         break;
     case BLE_GAP_EVENT_PASSKEY_ACTION:
         if (ev->passkey.params.action == BLE_SM_IOACT_DISP) {

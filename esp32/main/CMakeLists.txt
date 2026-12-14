@@ -40,6 +40,7 @@ set(GADGET_SRCS
     "ota.c"
     "update_check.c"   # updates from the owner's website (CONFIG_MUSE_UPDATE_CHECK)
     "notify_check.c"   # spoken notifications from the owner's website (CONFIG_MUSE_NOTIFY_CHECK)
+    "ble_ota.c"   # firmware over the speaker's Bluetooth settings link (CONFIG_MUSE_BLE_OTA)
     "image_fetch.c"
     "session_image.c"
     "mg_face.c"

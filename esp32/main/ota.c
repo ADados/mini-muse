@@ -437,6 +437,12 @@ void ota_verify_forget(void) {
     config_erase_key(OTA_VERIFY_KEY);
 }
 
+bool ota_verify_record(uint32_t address, const uint8_t elf_sha[32]) {
+    char record[OTA_VERIFY_LEN + 1];
+    ota_verify_format(address, elf_sha, record);
+    return config_set_str(OTA_VERIFY_KEY, record);
+}
+
 // esp_app_desc_t's version and ELF SHA-256 in the image's first bytes.
 #ifdef ESP_PLATFORM
 _Static_assert(offsetof(esp_app_desc_t, version) == 16, "esp_app_desc_t.version");
@@ -1024,6 +1030,12 @@ bool ota_verify_recorded_for_running(void) {
 }
 
 void ota_verify_forget(void) {
+}
+
+bool ota_verify_record(uint32_t address, const uint8_t elf_sha[32]) {
+    (void)address;
+    (void)elf_sha;
+    return false;
 }
 
 void ota_start(const char *url, bool force, ota_status_cb cb, void *user) {
