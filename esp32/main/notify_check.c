@@ -267,7 +267,7 @@ static void decode_mp3(decode_job_t *job, int16_t *out, size_t cap)
     int16_t *frame = heap_caps_malloc(MINIMP3_MAX_SAMPLES_PER_FRAME * sizeof(int16_t), MALLOC_CAP_SPIRAM);
     if (dec && frame) {
         mp3dec_init(dec);
-        notify_rs_t rs;
+        notify_rs_t rs = {0};   /* set by notify_rs_init on the first frame; zeroed to quiet -Wmaybe-uninitialized */
         int rate = 0;
         size_t off = 0;
         while (off < job->len && job->n < cap) {
