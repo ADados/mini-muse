@@ -80,6 +80,9 @@ bool muse_wakeword_listening(void);
 /* Reply audio (or a chirp/test) is playing: wakes are discarded and
  * pre-roll is cleared, so Muse never triggers on its own voice. */
 void muse_wakeword_set_playback(bool on);
+/* The follow-up window after the next playback lasts ms instead of the
+ * configured length (a notification's chirp: main/notify_check.c). */
+void muse_wakeword_follow_up_next(uint32_t ms);
 
 /* A physical push-to-talk turn is recording: the runner is paused
  * so the speech being recorded cannot wake a second turn.
@@ -125,6 +128,7 @@ static inline bool muse_wakeword_enabled(void) { return false; }
 static inline bool muse_wakeword_turn_wanted(uint32_t disables) { (void)disables; return false; }
 static inline bool muse_wakeword_listening(void) { return false; }
 static inline void muse_wakeword_set_playback(bool on) { (void)on; }
+static inline void muse_wakeword_follow_up_next(uint32_t ms) { (void)ms; }
 static inline void muse_wakeword_set_ptt_turn(bool active) { (void)active; }
 static inline void muse_wakeword_turn_ended(void) {}
 static inline const char *muse_wakeword_runner_kind(void) { return "off"; }

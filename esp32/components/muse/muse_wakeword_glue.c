@@ -121,6 +121,8 @@ static int64_t s_armed_limit_us = (int64_t)CONFIG_MUSE_WAKEWORD_START_TIMEOUT_MS
 #define FOLLOW_UP_MIN_SPEECH_MS 0
 #endif
 static int64_t s_follow_at_us;   /* when to open the window; 0: none due */
+static volatile uint32_t s_follow_next_ms;   /* muse_wakeword_follow_up_next(); 0: FOLLOW_UP_MS */
+static uint32_t s_follow_ms;     /* wake task only: the window being opened */
 static bool s_follow_armed;      /* the core is ARMED for a follow-up, not a wake */
 
 const char *muse_wakeword_runner_kind(void)
@@ -217,6 +219,11 @@ void muse_wakeword_set_playback(bool on)
         return;
     }
     s_playback = on;   /* applied by the wake task */
+}
+
+void muse_wakeword_follow_up_next(uint32_t ms)
+{
+    s_follow_next_ms = ms;
 }
 
 void muse_wakeword_set_enabled(bool on)
@@ -385,19 +392,19 @@ static void follow_up_due(void)
         return;
     }
     s_follow_at_us = 0;
-    if (!s_applied_enabled || s_applied_playback || s_applied_ptt_turn ||
-        !muse_wakeword_core_follow_up(&s_core, muse_wakeword_ms_to_chunks(FOLLOW_UP_MS),
+    if (!s_follow_ms || !s_applied_enabled || s_applied_playback || s_applied_ptt_turn ||
+        !muse_wakeword_core_follow_up(&s_core, muse_wakeword_ms_to_chunks(s_follow_ms),
                                       muse_wakeword_ms_to_chunks(FOLLOW_UP_MIN_SPEECH_MS))) {
         return;
     }
     muse_ww_ring_clear(&s_pre);   /* no reply tail as pre-roll */
     s_armed_us = esp_timer_get_time();
-    s_armed_limit_us = (int64_t)FOLLOW_UP_MS * 1000;
+    s_armed_limit_us = (int64_t)s_follow_ms * 1000;
     s_arm_gen = atomic_load(&s_disables);
     s_follow_armed = true;
     muse_state_set_mode(MUSE_MODE_LISTENING);
     muse_state_set_caption("LISTENING...");
-    ESP_LOGI(TAG, "follow-up: listening %d ms without the wake word", FOLLOW_UP_MS);
+    ESP_LOGI(TAG, "follow-up: listening %u ms without the wake word", (unsigned)s_follow_ms);
 }
 
 /* Wake task only: turn the published desire flags into transitions
@@ -450,7 +457,12 @@ static void apply_requests(void)
             ww_runner_reset(s_runner);   /* no stale model state across turns */
         }
         /* A reply just finished: listen again after its tail drains. */
-        s_follow_at_us = (FOLLOW_UP_MS && !s_applied_playback)
+        if (!s_applied_playback) {
+            uint32_t once = s_follow_next_ms;
+            s_follow_next_ms = 0;
+            s_follow_ms = once ? once : FOLLOW_UP_MS;
+        }
+        s_follow_at_us = (s_follow_ms && !s_applied_playback)
                              ? esp_timer_get_time() + (int64_t)FOLLOW_UP_DELAY_MS * 1000
                              : 0;
     }

@@ -40,6 +40,8 @@
 #include "muse_settings.h"
 #include "muse_state.h"
 #include "muse_voice.h"
+#include "muse_wakeword_glue.h"
+#include <math.h>
 #include "notify_check_core.h"
 #include "nvs.h"
 #include "wifi_mgr.h"
@@ -50,6 +52,8 @@ static const char *TAG = "notify";
 #define KEY_URL "url"
 #define KEY_KEY "key"
 #define KEY_EVERY "every"
+#define KEY_MODE "mode"
+#define CHIRP_LISTEN_MS (10 * 1000)   /* after the chirp: "what was that?" without the wake word */
 #define DEVICE_KEY_MAX 128
 #define BODY_MAX 1024            /* what the speaker sends */
 #define ANSWER_MAX 4096          /* what it reads back */
@@ -123,6 +127,44 @@ static bool save_every(int secs)
     if (err == ESP_OK) err = nvs_commit(h);
     nvs_close(h);
     return err == ESP_OK;
+}
+
+/* The speaker's own notify.mode: "chirp" (the default) or "speak". */
+static int load_mode(void)
+{
+    char v[8];
+    load_str(KEY_MODE, v, sizeof(v), "chirp");
+    return !strcmp(v, "speak") ? NOTIFY_MODE_SPEAK : NOTIFY_MODE_CHIRP;
+}
+
+/* ---- the Hudhud call ---- */
+
+/* The hoopoe's (hudhud's) "oop-oop-oop": three soft hoots, each falling a
+ * little in pitch, with a touch of second harmonic so a small speaker
+ * carries it. n samples at MUSE_AUDIO_RATE, heap (the caller hands it on). */
+static int16_t *hudhud_call(size_t *n)
+{
+    const int rate = MUSE_AUDIO_RATE;
+    const int note = rate * 150 / 1000, gap = rate * 130 / 1000, notes = 3;
+    *n = (size_t)notes * (note + gap);
+    int16_t *pcm = heap_caps_calloc(*n, sizeof(int16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!pcm) pcm = calloc(*n, sizeof(int16_t));
+    if (!pcm) return NULL;
+    const float two_pi = 6.2831853f;
+    for (int k = 0; k < notes; k++) {
+        float phase = 0;
+        int16_t *out = pcm + k * (note + gap);
+        for (int i = 0; i < note; i++) {
+            float t = (float)i / note;
+            float f = 520.0f - 70.0f * t;                    /* a soft fall: "oop" */
+            phase += two_pi * f / rate;
+            float env = t < 0.12f ? t / 0.12f : t > 0.55f ? (1.0f - t) / 0.45f : 1.0f;
+            env *= env;
+            float s = sinf(phase) + 0.30f * sinf(2 * phase) + 0.08f * sinf(3 * phase);
+            out[i] = (int16_t)(env * s * 0.55f * 32767 / 1.38f);
+        }
+    }
+    return pcm;
 }
 
 /* ---- status ---- */
@@ -366,6 +408,24 @@ static const char *play(const notify_item_t *m, const char *poll_url, const char
     strlcpy(s_last_text, m->text, sizeof(s_last_text));
     taskEXIT_CRITICAL(&s_lock);
     if (!muse_settings_speaker_on()) return "muted";
+    if ((m->mode ? m->mode : load_mode()) == NOTIFY_MODE_CHIRP) {
+        /* Not read out: Muse reads it from the site when asked. */
+        if (!wait_idle()) return "failed";
+        size_t n;
+        int16_t *call = hudhud_call(&n);
+        if (!call) return "failed";
+        for (int tries = 0;; tries++) {
+            muse_wakeword_follow_up_next(CHIRP_LISTEN_MS);
+            if (muse_voice_play_clip(call, n, false)) break;
+            if (tries > 600) {
+                muse_wakeword_follow_up_next(0);
+                free(call);
+                return "failed";
+            }
+            vTaskDelay(pdMS_TO_TICKS(500));
+        }
+        return "chirped";
+    }
     int16_t *pcm = NULL;
     size_t n = 0;
     const char *result = "chime";
@@ -462,7 +522,7 @@ static uint32_t poll_once(void)
     }
     for (int i = 0; i < n; i++) {
         const char *result = seen(items[i].id) ? "played" : play(&items[i], url, key);
-        if (!strcmp(result, "played") || !strcmp(result, "chime")) remember(items[i].id);
+        if (!strcmp(result, "played") || !strcmp(result, "chime") || !strcmp(result, "chirped")) remember(items[i].id);
         add_ack(items[i].id, result);
         s_played++;
         set_last("last notification: %s", result);
@@ -544,11 +604,18 @@ static const char *notify_apply(const char *line)
         } else if (!save_every(secs)) {
             answer = "error: couldn't save it";
         }
+    } else if (!strncmp(line, "notify.mode=", 12)) {
+        const char *v = line + 12;
+        if (strcmp(v, "chirp") && strcmp(v, "speak")) {
+            answer = "error: chirp or speak";
+        } else if (!save_str(KEY_MODE, v)) {
+            answer = "error: couldn't save it";
+        }
     } else if (!strcmp(line, "notify.check")) {
         if (s_task) xTaskNotifyGive(s_task);
         answer = "checking";
     } else if (strcmp(line, "notify")) {
-        answer = "error: unknown; try >notify.url= >notify.key= >notify.every= >notify.check";
+        answer = "error: unknown; try >notify.url= >notify.key= >notify.every= >notify.mode= >notify.check";
     }
     return answer;
 }
@@ -594,9 +661,9 @@ bool notify_check_console(const char *line)
     taskEXIT_CRITICAL(&s_lock);
     json_safe(last);
     json_safe(text);
-    printf("@notify {\"url\":\"%s\",\"key_set\":%s,\"every_s\":%d,\"server_next_s\":%d,\"played\":%d,"
+    printf("@notify {\"url\":\"%s\",\"key_set\":%s,\"mode\":\"%s\",\"every_s\":%d,\"server_next_s\":%d,\"played\":%d,"
            "\"last\":\"%s\",\"last_text\":\"%s\"%s%s%s}\n",
-           url, key[0] ? "true" : "false", load_every(), s_server_next_s, s_played, last, text,
+           url, key[0] ? "true" : "false", load_mode() == NOTIFY_MODE_SPEAK ? "speak" : "chirp", load_every(), s_server_next_s, s_played, last, text,
            answer ? ",\"answer\":\"" : "", answer ? answer : "", answer ? "\"" : "");
     fflush(stdout);
     return true;

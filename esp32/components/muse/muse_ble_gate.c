@@ -22,7 +22,7 @@ bool muse_ble_gate_is_provisioning(const char *cmd)
 {
     static const char *const CMDS[] = { "wifi.ssid", "wifi.pass", "wifi.connect", "wifi.forget",
                                         "hatch.host", "hatch.vm", "hatch.token", "hatch.token+",
-                                        "sdk_token", "notify.url", "notify.key", "notify.every", "notify.check",
+                                        "sdk_token", "notify.url", "notify.key", "notify.every", "notify.check", "notify.mode",
                                         "update.url", "update.check",
                                         "ota.begin", "ota.end", "ota.abort" };
     for (size_t i = 0; i < sizeof(CMDS) / sizeof(CMDS[0]); i++) {

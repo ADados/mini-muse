@@ -49,7 +49,7 @@ int main(int argc, char **argv) {
         notify_item_t items[NOTIFY_MAX];
         int next = 0, n = notify_parse(argv[2], argv[3], items, NOTIFY_MAX, &next);
         printf("%d %d\n", n, next);
-        for (int i = 0; i < n; i++) printf("%s|%s|%s|%d\n", items[i].id, items[i].text, items[i].audio, items[i].chime);
+        for (int i = 0; i < n; i++) printf("%s|%s|%s|%d|%d\n", items[i].id, items[i].text, items[i].audio, items[i].chime, items[i].mode);
     } else if (argv[1][0] == 'w') {   /* wav: file */
         uint8_t *b; size_t len = readall(argv[2], &b), data, dlen; int rate, ch;
         bool ok = notify_wav(b, len, &data, &dlen, &rate, &ch);
@@ -127,9 +127,15 @@ class NotifyCheckCore(unittest.TestCase):
             {"id": "a3", "audio_url": "http://insecure/x.mp3"},
         ], "next_poll_s": 120})
         self.assertEqual((n, nxt), (3, 120))
-        self.assertEqual(items[0], ["a1", "Package arrived", "https://my.site.dev/audio/a1.mp3", "1"])
-        self.assertEqual(items[1], ["a2", "No sound", "", "0"])
-        self.assertEqual(items[2], ["a3", "", "", "1"])
+        self.assertEqual(items[0], ["a1", "Package arrived", "https://my.site.dev/audio/a1.mp3", "1", "0"])
+        self.assertEqual(items[1], ["a2", "No sound", "", "0", "0"])
+        self.assertEqual(items[2], ["a3", "", "", "1", "0"])
+
+    def test_parse_mode(self):
+        _, _, items = self.parse({"notifications": [
+            {"id": "c", "mode": "chirp"}, {"id": "s", "mode": "speak"}, {"id": "x", "mode": "loud"},
+        ]})
+        self.assertEqual([i[4] for i in items], ["1", "2", "0"])
 
     def test_parse_limits(self):
         n, _, _ = self.parse({"notifications": [{"id": str(i)} for i in range(10)]})

@@ -42,11 +42,16 @@ typedef struct {
     char text[NOTIFY_TEXT_MAX];      /* for the log and the console */
     char audio[UPDATE_URL_MAX];      /* resolved https address, or "" */
     bool chime;                      /* the "ping" first (default true) */
+    int mode;                        /* NOTIFY_MODE_*: "mode", or the speaker's setting */
 } notify_item_t;
+
+#define NOTIFY_MODE_DEFAULT 0        /* none given: the speaker's notify.mode */
+#define NOTIFY_MODE_CHIRP 1          /* the Hudhud call only; Muse reads it when asked */
+#define NOTIFY_MODE_SPEAK 2          /* the ping, then the audio */
 
 typedef struct {
     char id[NOTIFY_ID_MAX];
-    const char *result;              /* "played", "chime", "muted", "failed" */
+    const char *result;              /* "played", "chime", "chirped", "muted", "failed" */
 } notify_ack_t;
 
 typedef struct {
@@ -103,7 +108,8 @@ static inline bool notify_body(const notify_status_t *st, char *out, size_t cap)
  * The server's answer, from base (the poll's own address, for relative audio
  * addresses):
  *   {"notifications": [{"id": "...", "text": "...", "audio_url": "...",
- *                       "chime": true}], "next_poll_s": 60}
+ *                       "chime": true, "mode": "chirp"}], "next_poll_s": 60}
+ * ("mode" is "chirp" or "speak"; absent or other: the speaker's own setting)
  * Up to max items into items (one without an "id" is skipped; an audio
  * address that isn't https is dropped, so the item plays the chime alone);
  * *next_s gets next_poll_s clamped, or 0 when absent. How many, or -1 when
@@ -140,6 +146,11 @@ static inline int notify_parse(const char *body, const char *base, notify_item_t
         if (audio && !update_resolve(base, audio, m->audio, sizeof(m->audio))) m->audio[0] = '\0';
         cJSON *chime = cJSON_GetObjectItem(it, "chime");
         m->chime = !cJSON_IsBool(chime) || cJSON_IsTrue(chime);
+        const char *mode = cJSON_GetStringValue(cJSON_GetObjectItem(it, "mode"));
+        m->mode = !mode ? NOTIFY_MODE_DEFAULT
+                  : !strcmp(mode, "chirp") ? NOTIFY_MODE_CHIRP
+                  : !strcmp(mode, "speak") ? NOTIFY_MODE_SPEAK
+                                           : NOTIFY_MODE_DEFAULT;
     }
     cJSON_Delete(root);
     return n;
