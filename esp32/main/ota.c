@@ -447,9 +447,29 @@ bool ota_verify_record(uint32_t address, const uint8_t elf_sha[32]) {
 #ifdef ESP_PLATFORM
 _Static_assert(offsetof(esp_app_desc_t, version) == 16, "esp_app_desc_t.version");
 _Static_assert(offsetof(esp_app_desc_t, app_elf_sha256) == 144, "esp_app_desc_t.app_elf_sha256");
+_Static_assert(offsetof(esp_app_desc_t, time) == 80 && offsetof(esp_app_desc_t, date) == 96, "esp_app_desc_t.time/date");
 #endif
 #define HEAD_VERSION (MUSE_IMAGE_APP_DESC_OFFSET + 16)
 #define HEAD_ELF_SHA (MUSE_IMAGE_APP_DESC_OFFSET + 144)
+#define HEAD_TIME (MUSE_IMAGE_APP_DESC_OFFSET + 80)   /* esp_app_desc_t.time, "hh:mm:ss" */
+#define HEAD_DATE (MUSE_IMAGE_APP_DESC_OFFSET + 96)   /* esp_app_desc_t.date, "Mmm dd yyyy" */
+
+#if CONFIG_MUSE_UPDATE_CHECK
+// A build's compile time from esp_app_desc_t's __DATE__ and __TIME__ as
+// yyyymmddhhmmss (0 if unreadable). Two dev builds of one release differ only
+// in +g<commit>, which says nothing about order: the owner's site serving an
+// older build must not take the speaker back (the website updates, update_check.c).
+static long long build_stamp(const char *date, const char *time) {
+    static const char months[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    char mon[4] = {0};
+    int d = 0, y = 0, hh = 0, mm = 0, ss = 0;
+    if (sscanf(date, "%3s %d %d", mon, &d, &y) != 3 || sscanf(time, "%d:%d:%d", &hh, &mm, &ss) != 3) return 0;
+    const char *m = strstr(months, mon);
+    if (!m || (m - months) % 3) return 0;
+    long long month = (m - months) / 3 + 1;
+    return ((((y * 100LL + month) * 100 + d) * 100 + hh) * 100 + mm) * 100 + ss;
+}
+#endif
 
 #if OTA_SAME_BOARD
 static const char *who_short(const muse_image_info_t *info) {
@@ -685,6 +705,23 @@ static void ota_task(void *arg) {
         snprintf(msg, sizeof(msg), "image not newer than running version");
         goto done;
     }
+#if CONFIG_MUSE_UPDATE_CHECK
+    {
+        // Same release, another commit: only a build made later installs.
+        char date[17] = "", time[17] = "";
+        memcpy(date, buf + HEAD_DATE, sizeof(date) - 1);
+        memcpy(time, buf + HEAD_TIME, sizeof(time) - 1);
+        const esp_app_desc_t *me = esp_app_get_description();
+        long long theirs = build_stamp(date, time), mine = build_stamp(me->date, me->time);
+        if (!ctx->force && theirs && mine && theirs <= mine) {
+            ESP_LOGW(TAG, "skipping: %s was built %s %s, before the running %s (%s %s)", new_version, date, time,
+                     running, me->date, me->time);
+            result = OTA_RESULT_SKIPPED;
+            snprintf(msg, sizeof(msg), "image is older than the running build");
+            goto done;
+        }
+    }
+#endif
 
     // esp_ota_write checks the image's first byte; esp_ota_end verifies the
     // whole image (chip, revision, SHA-256, and the signature when signing is
