@@ -109,6 +109,20 @@ __attribute__((weak)) bool notify_check_status(bool *url_set, bool *key_set)
     return false;
 }
 
+/* Firmware updates from the owner's site (main/update_check.h): main overrides these. */
+__attribute__((weak)) const char *update_check_ble(const char *cmd, const char *value)
+{
+    (void)cmd;
+    (void)value;
+    return NULL;
+}
+
+__attribute__((weak)) bool update_check_status(bool *url_set)
+{
+    *url_set = false;
+    return false;
+}
+
 static int build_status(char *out, size_t len)
 {
     muse_wifi_status_t w;
@@ -127,20 +141,23 @@ static int build_status(char *out, size_t len)
     json_str(last_e, sizeof(last_e), s_last);
     bool notify_url = false, notify_key = false;
     bool notify_in = notify_check_status(&notify_url, &notify_key);
+    bool update_url = false;
+    bool update_in = update_check_status(&update_url);
 
     return snprintf(out, len,
                     "{\"name\":\"%s\",\"fw\":\"%s\",\"battery\":%d,"
                     "\"wifi\":{\"on\":%s,\"state\":\"%s\",\"ssid\":\"%s\",\"ip\":\"%s\",\"rssi\":%d},"
                     "\"hatch\":{\"host\":\"%s\",\"vm\":\"%s\",\"token\":%s,\"state\":\"%s\"},"
                     "\"link\":{\"paired\":%s,\"state\":\"%s\"},\"sdk_token\":%s,"
-                    "\"notify\":{\"in_build\":%s,\"url\":%s,\"key\":%s},"
+                    "\"notify\":{\"in_build\":%s,\"url\":%s,\"key\":%s},\"update\":{\"in_build\":%s,\"url\":%s},"
                     "\"volume\":%d,\"speaker\":%s,\"mic_gain\":%d,\"brightness\":%d,\"sleep\":%d,\"last\":\"%s\"}",
                     s_name, esp_app_get_description()->version, p.battery_pct,
                     muse_settings_wifi_on() ? "true" : "false", wifi_state_name(w.state), ssid_e, w.ip, w.rssi,
                     host_e, vm_e, muse_settings_hatch_token_len() ? "true" : "false", muse_hatch_state_name(h.state),
                     muse_link_hatch_linked() ? "true" : "false", muse_link_state_name(muse_link_state()),
                     muse_ble_sdk_token_present() ? "true" : "false",
-                    notify_in ? "true" : "false", notify_url ? "true" : "false", notify_key ? "true" : "false", muse_settings_volume(), muse_settings_speaker_on() ? "true" : "false",
+                    notify_in ? "true" : "false", notify_url ? "true" : "false", notify_key ? "true" : "false",
+                    update_in ? "true" : "false", update_url ? "true" : "false", muse_settings_volume(), muse_settings_speaker_on() ? "true" : "false",
                     muse_settings_mic_gain(), muse_settings_brightness(),
                     muse_settings_sleep_s(), last_e);
 }
@@ -228,6 +245,8 @@ static void run_command(char *cmd, muse_line_origin_t origin)
     if (!strcmp(cmd, "sdk_token")) wifi_writes = true;
     /* And the owner's-site notification settings (address, device key, interval): the same rules. */
     if (!strncmp(cmd, "notify.", 7)) wifi_writes = true;
+    /* And where firmware updates come from (only images signed with the owner's key install). */
+    if (!strncmp(cmd, "update.", 7)) wifi_writes = true;
 #endif
     if (wireless && !wifi_writes && !muse_ble_gate_in_build(cmd, test_build)) {
         res = "not in this build";   /* a release build: Wi-Fi and the account are set up in the Muse app */
@@ -235,6 +254,9 @@ static void run_command(char *cmd, muse_line_origin_t origin)
         /* Set up, so Wi-Fi and the account change over the air only from a window the user opens (Settings >
          * Bluetooth > Phone setup) or after Reset pairing. The wired console skips it. */
         res = "error: locked: turn on Phone setup, or reset pairing";
+    } else if (!strncmp(cmd, "update.", 7)) {
+        const char *r = update_check_ble(cmd, v);
+        res = r ? r : "not in this build";
     } else if (!strncmp(cmd, "notify.", 7)) {
         const char *r = notify_check_ble(cmd, v);
         res = r ? r : "not in this build";

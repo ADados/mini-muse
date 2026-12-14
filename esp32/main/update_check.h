@@ -41,6 +41,13 @@ extern "C" {
 void update_check_start(void);
 /* A console line without its '>': true when it was an update command. */
 bool update_check_console(const char *line);
+/* From Bluetooth (muse_ble.c checks the bond and the window): cmd
+ * "update.url" (value: the latest.json address, empty clears) or
+ * "update.check". "ok" or what was wrong; NULL for any other cmd. A new
+ * address is checked at once. */
+const char *update_check_ble(const char *cmd, const char *value);
+/* Whether an update address is saved. False in a build without the check. */
+bool update_check_status(bool *url_set);
 
 #ifdef __cplusplus
 }

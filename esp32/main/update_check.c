@@ -185,6 +185,31 @@ void update_check_start(void)
     }
 }
 
+const char *update_check_ble(const char *cmd, const char *value)
+{
+    if (!strcmp(cmd, "update.url")) {
+        if (value[0] && (!update_is_https(value) || strlen(value) >= UPDATE_URL_MAX || strchr(value, '"'))) {
+            return "error: the address must start with https://";
+        }
+        if (!save_url(value)) return "error: couldn't save it";
+        if (s_task) xTaskNotifyGive(s_task);   /* check the new address now */
+        return "ok";
+    }
+    if (!strcmp(cmd, "update.check")) {
+        if (s_task) xTaskNotifyGive(s_task);
+        return "ok";
+    }
+    return NULL;
+}
+
+bool update_check_status(bool *url_set)
+{
+    char url[UPDATE_URL_MAX];
+    load_url(url, sizeof(url));
+    *url_set = url[0] != '\0';
+    return true;
+}
+
 bool update_check_console(const char *line)
 {
     if (strcmp(line, "update") && strcmp(line, "update.check") && strncmp(line, "update.url=", 11)) {
@@ -220,6 +245,17 @@ bool update_check_console(const char *line)
 #else   /* no update check in this build */
 
 void update_check_start(void) {}
+const char *update_check_ble(const char *cmd, const char *value)
+{
+    (void)cmd;
+    (void)value;
+    return NULL;
+}
+bool update_check_status(bool *url_set)
+{
+    *url_set = false;
+    return false;
+}
 bool update_check_console(const char *line)
 {
     (void)line;
