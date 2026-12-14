@@ -44,6 +44,14 @@ extern "C" {
 void notify_check_start(void);
 /* A console line without its '>': true when it was one of the commands above. */
 bool notify_check_console(const char *line);
+/* The same settings from Bluetooth (muse_ble.c checks the bond and the
+ * window): cmd is "notify.url", "notify.key", "notify.every" or
+ * "notify.check", value what followed '='. "ok" or what was wrong; NULL when
+ * cmd isn't one of them. */
+const char *notify_check_ble(const char *cmd, const char *value);
+/* Whether an address and a key are saved (never the key). False in a build
+ * without the check. */
+bool notify_check_status(bool *url_set, bool *key_set);
 
 #ifdef __cplusplus
 }

@@ -516,13 +516,10 @@ static void json_safe(char *s)
     }
 }
 
-bool notify_check_console(const char *line)
+/* One notify.* setting, from the console or Bluetooth: NULL when it was taken,
+ * else what was wrong. "notify" alone (the status) is not a setting. */
+static const char *notify_apply(const char *line)
 {
-    if (!strcmp(line, "battery")) {
-        print_battery();
-        return true;
-    }
-    if (strcmp(line, "notify") && strncmp(line, "notify.", 7)) return false;
     const char *answer = NULL;
     if (!strncmp(line, "notify.url=", 11)) {
         const char *v = line + 11;
@@ -553,6 +550,41 @@ bool notify_check_console(const char *line)
     } else if (strcmp(line, "notify")) {
         answer = "error: unknown; try >notify.url= >notify.key= >notify.every= >notify.check";
     }
+    return answer;
+}
+
+const char *notify_check_ble(const char *cmd, const char *value)
+{
+    if (strncmp(cmd, "notify.", 7)) return NULL;
+    const char *answer;
+    if (!strcmp(cmd, "notify.check")) {
+        answer = notify_apply(cmd);
+    } else {
+        char line[16 + UPDATE_URL_MAX];
+        if (snprintf(line, sizeof(line), "%s=%s", cmd, value) >= (int)sizeof(line)) return "error: too long";
+        answer = notify_apply(line);
+    }
+    return !answer || !strcmp(answer, "checking") ? "ok" : answer;
+}
+
+bool notify_check_status(bool *url_set, bool *key_set)
+{
+    char url[UPDATE_URL_MAX], key[DEVICE_KEY_MAX];
+    load_str(KEY_URL, url, sizeof(url), CONFIG_MUSE_NOTIFY_URL);
+    load_str(KEY_KEY, key, sizeof(key), NULL);
+    *url_set = url[0] != '\0';
+    *key_set = key[0] != '\0';
+    return true;
+}
+
+bool notify_check_console(const char *line)
+{
+    if (!strcmp(line, "battery")) {
+        print_battery();
+        return true;
+    }
+    if (strcmp(line, "notify") && strncmp(line, "notify.", 7)) return false;
+    const char *answer = strcmp(line, "notify") ? notify_apply(line) : NULL;
     char url[UPDATE_URL_MAX], key[DEVICE_KEY_MAX], last[sizeof(s_last)], text[NOTIFY_TEXT_MAX];
     load_str(KEY_URL, url, sizeof(url), CONFIG_MUSE_NOTIFY_URL);
     load_str(KEY_KEY, key, sizeof(key), NULL);
@@ -573,6 +605,17 @@ bool notify_check_console(const char *line)
 #else   /* no notification check in this build */
 
 void notify_check_start(void) {}
+const char *notify_check_ble(const char *cmd, const char *value)
+{
+    (void)cmd;
+    (void)value;
+    return NULL;
+}
+bool notify_check_status(bool *url_set, bool *key_set)
+{
+    *url_set = *key_set = false;
+    return false;
+}
 bool notify_check_console(const char *line)
 {
     (void)line;
