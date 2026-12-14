@@ -4906,10 +4906,20 @@ static void ota_verify_task(void *arg) {
     (void)arg;
     int64_t deadline = esp_timer_get_time() + OTA_VERIFY_TIMEOUT_US;
     while (esp_timer_get_time() < deadline) {
+#if CONFIG_MUSE_BLE_OTA
+        // A speaker not set up with Muse yet (no token, or not paired) never
+        // gets a control WS, so an update to it, often the Bluetooth one, would
+        // always be rolled back. There, a minute of running is the check.
+        bool ready = noise_ctrl_is_connected()
+                     || (!config_setup_complete() && esp_timer_get_time() > 60LL * 1000000LL);
+        if (ready) {
+#else
         if (noise_ctrl_is_connected()) {
+#endif
             if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
                 atomic_store(&s_ota_pending_verify, false);
-                ESP_LOGI(TAG, "OTA image validated (control WS up)");
+                ESP_LOGI(TAG, "OTA image validated (%s)",
+                         noise_ctrl_is_connected() ? "control WS up" : "not set up with Muse: ran for a minute");
                 ota_verify_forget();
             } else {
                 ESP_LOGE(TAG, "esp_ota_mark_app_valid_cancel_rollback failed");
