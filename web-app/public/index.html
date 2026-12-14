@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mini Muse</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+  <strong>Mini Muse</strong>
+  <nav>
+    <a href="#speaker">Speaker</a>
+    <a href="#notifications">Notifications</a>
+    <a href="#firmware">Firmware</a>
+    <a href="/device/" target="_blank" rel="noopener">Device page ↗</a>
+  </nav>
+  <form method="post" action="/logout"><button class="link">Sign out</button></form>
+</header>
+
+<main>
+  <section id="speaker" class="card">
+    <div class="row between"><h2>My speaker</h2><button id="add-device" class="secondary">Add speaker</button></div>
+    <div id="devices"><p class="muted">Loading…</p></div>
+    <div id="new-key" class="callout" hidden></div>
+  </section>
+
+  <section id="notifications" class="card">
+    <h2>Notifications</h2>
+    <form id="notify-form" class="stack">
+      <label>What the speaker says
+        <textarea name="text" maxlength="240" rows="2" required placeholder="Your package was delivered."></textarea>
+        <span class="muted small"><span id="count">0</span>/240</span>
+      </label>
+      <div class="row wrap">
+        <label>Send at (optional) <input type="datetime-local" name="deliver_after"></label>
+        <label class="check"><input type="checkbox" name="chime" checked> Ping first</label>
+        <button type="submit">Send to speaker</button>
+      </div>
+      <p id="notify-msg" class="muted small"></p>
+    </form>
+    <table class="list">
+      <thead><tr><th>Text</th><th>Status</th><th>Created</th><th></th></tr></thead>
+      <tbody id="notify-list"></tbody>
+    </table>
+  </section>
+
+  <section id="firmware" class="card">
+    <h2>Firmware</h2>
+    <p class="muted small">
+      The speaker checks <code id="latest-url"></code> for Wi-Fi updates.
+      Only builds signed with your key are accepted (key digest <code id="key-digest"></code>).
+    </p>
+    <form id="fw-form" class="stack">
+      <div class="row wrap">
+        <label>Signed <code>muse-gadget.bin</code> <input type="file" name="app" accept=".bin" required></label>
+        <label>Notes <input type="text" name="notes" maxlength="200" placeholder="What changed"></label>
+        <label class="check"><input type="checkbox" name="publish" checked> Publish now</label>
+        <button type="submit">Upload</button>
+      </div>
+      <details><summary class="small">USB installer files (only if they changed)</summary>
+        <div class="row wrap">
+          <label><code>bootloader.bin</code> <input type="file" name="bootloader" accept=".bin"></label>
+          <label><code>partition-table.bin</code> <input type="file" name="partition_table" accept=".bin"></label>
+          <label><code>ota_data_initial.bin</code> <input type="file" name="ota_data" accept=".bin"></label>
+        </div>
+      </details>
+      <p id="fw-msg" class="small"></p>
+    </form>
+    <table class="list">
+      <thead><tr><th>#</th><th>Version</th><th>Built</th><th>Size</th><th>Speaker downloads</th><th>Notes</th><th></th></tr></thead>
+      <tbody id="fw-list"></tbody>
+    </table>
+  </section>
+</main>
+<script type="module" src="/static/app.js"></script>
+</body>
+</html>

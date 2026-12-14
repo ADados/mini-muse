@@ -1,0 +1,12 @@
+# Replit: runs the Mini Muse site in web-app/. Add a PostgreSQL database (sets DATABASE_URL)
+# and the Secrets ADMIN_TOKEN and SIGNING_KEY_DIGEST (see web-app/.env.example).
+modules = ["nodejs-20", "postgresql-16"]
+run = "cd web-app && npm install --omit=dev && npm start"
+
+[deployment]
+run = ["sh", "-c", "cd web-app && npm install --omit=dev && NODE_ENV=production npm start"]
+deploymentTarget = "autoscale"
+
+[[ports]]
+localPort = 3000
+externalPort = 80

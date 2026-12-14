@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mini Muse · Sign in</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="login">
+  <main class="card narrow">
+    <h1>Mini Muse</h1>
+    <p class="muted">Owner sign-in. Use the <code>ADMIN_TOKEN</code> from your <code>.env</code> (or Replit Secrets).</p>
+    <form method="post" action="/login">
+      <label>Admin token <input type="password" name="token" autocomplete="current-password" required autofocus></label>
+      <p id="bad" class="error" hidden>That token isn't right.</p>
+      <button type="submit">Sign in</button>
+    </form>
+    <p class="muted small">Setting up the speaker over USB or Bluetooth? <a href="/device/">Open the device page</a>.</p>
+  </main>
+  <script>if (location.search.includes('bad=1')) document.getElementById('bad').hidden = false;</script>
+</body>
+</html>
