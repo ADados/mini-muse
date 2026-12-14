@@ -27,6 +27,9 @@
  * Wi-Fi update does: an app image, this chip and revision, and this board.
  * ota.end answers "ota.end: ok" or an error on the status characteristic
  * once the check is done; "ok" means the speaker restarts into it.
+ *
+ * muse_ble.c holds weak stand-ins for these hooks; muse_glue.c calls
+ * ble_ota_link() so this object is linked and its definitions win.
  */
 
 #include "sdkconfig.h"
@@ -236,6 +239,16 @@ const char *muse_ble_ota_command(const char *cmd, const char *v)
 void muse_ble_ota_disconnected(void)
 {
     if (s_state == RECEIVING) drop("Bluetooth disconnected");
+}
+
+void ble_ota_link(void)
+{
+}
+
+#else
+
+void ble_ota_link(void)
+{
 }
 
 #endif  /* CONFIG_MUSE_BLE_OTA */

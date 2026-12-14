@@ -68,6 +68,7 @@
 #include "wifi_mgr.h"
 
 #include "muse_ble.h"
+void ble_ota_link(void);   /* ble_ota.c */
 #include "muse_board.h"
 #include "muse_input.h"
 #include "muse_ui.h"
@@ -1008,6 +1009,7 @@ void muse_glue_start(void) {
 
 void muse_glue_storage_ready(void) {
     muse_ble_set_name(identity_ble_name());
+    ble_ota_link();   /* firmware over Bluetooth (ble_ota.c): links its hooks over muse_ble.c's weak ones */
     xEventGroupSetBits(s_ready, BIT_STORAGE);
 }
 
